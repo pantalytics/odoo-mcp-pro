@@ -26,6 +26,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .field_hints import refuse_ignored_values
 
 
 class BulkToolsMixin:
@@ -219,6 +220,7 @@ class BulkToolsMixin:
                         f"Bulk create limited to {MAX_BULK_SIZE} records, got {len(vals_list)}"
                     )
 
+                await refuse_ignored_values(connection, model, vals_list)
                 created_ids = await run_blocking(
                     connection,
                     connection.create_bulk,
@@ -271,6 +273,7 @@ class BulkToolsMixin:
                         f"Bulk update limited to {MAX_BULK_SIZE} records, got {len(record_ids)}"
                     )
 
+                await refuse_ignored_values(connection, model, [values])
                 context = await write_company_context(connection, model, record_ids, values)
                 await run_blocking(
                     connection, connection.write, model, record_ids, values, context=context

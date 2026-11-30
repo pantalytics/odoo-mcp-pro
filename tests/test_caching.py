@@ -73,8 +73,8 @@ class TestOdooConnectionCaching:
         assert stats["hits"] == 1
         assert stats["misses"] == 1
 
-    def test_fields_get_with_attributes_no_cache(self, mock_config, mock_performance_manager):
-        """Test fields_get with specific attributes doesn't use cache."""
+    def test_fields_get_with_attributes_uses_cache(self, mock_config, mock_performance_manager):
+        """An attribute-scoped fields_get is answered from the one cached full answer (#144)."""
         conn = OdooConnection(mock_config, performance_manager=mock_performance_manager)
 
         # Mock the connection
@@ -83,15 +83,19 @@ class TestOdooConnectionCaching:
         conn._uid = 2
         conn._database = "test"
 
-        mock_fields = {"name": {"type": "char"}}
+        mock_fields = {"name": {"type": "char", "string": "Name", "readonly": False}}
 
         with patch.object(conn, "execute_kw", return_value=mock_fields) as mock_execute:
-            # Call with attributes should not cache
-            conn.fields_get("res.partner", attributes=["type"])
-            conn.fields_get("res.partner", attributes=["type"])
+            first = conn.fields_get("res.partner", attributes=["type"])
+            second = conn.fields_get("res.partner", attributes=["string", "type"])
+            full = conn.fields_get("res.partner")
 
-            # Should call server twice
-            assert mock_execute.call_count == 2
+            # One RPC, for the full answer, whatever the attributes asked
+            assert mock_execute.call_count == 1
+            assert mock_execute.call_args[0][3] == {}
+            assert first == {"name": {"type": "char"}}
+            assert second == {"name": {"type": "char", "string": "Name"}}
+            assert full == mock_fields
 
     def test_read_always_fetches_fresh(self, mock_config, mock_performance_manager):
         """Test read method always queries Odoo (no record caching)."""

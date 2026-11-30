@@ -99,17 +99,20 @@ class TestOdooJSON2ORM:
         assert result2 == fields_data
         assert mock_client.post.call_count == 1  # No additional call
 
-    def test_fields_get_with_attributes_not_cached(self, connected_json2):
+    def test_fields_get_with_attributes_uses_cache(self, connected_json2):
+        """Attributes are cut from the cached full answer, not fetched again (#144)."""
         conn, mock_client = connected_json2
-        fields_data = {"name": {"string": "Name"}}
+        fields_data = {"name": {"string": "Name", "type": "char"}}
         mock_client.post.return_value = _ok_response(fields_data)
 
-        # Call with attributes — not cached
-        conn.fields_get("res.partner", attributes=["string"])
+        assert conn.fields_get("res.partner", attributes=["string"]) == {"name": {"string": "Name"}}
+        assert conn.fields_get("res.partner", attributes=["type"]) == {"name": {"type": "char"}}
+        assert conn.fields_get("res.partner") == fields_data
 
+        assert mock_client.post.call_count == 1
         body = mock_client.post.call_args[1]["json"]
-        assert body["attributes"] == ["string"]
-        assert "res.partner" not in conn._fields_cache  # Not cached
+        assert "attributes" not in body
+        assert conn._fields_cache["res.partner"] == fields_data
 
     def test_create(self, connected_json2):
         conn, mock_client = connected_json2

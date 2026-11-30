@@ -31,6 +31,8 @@ class TestWriteTools:
             "id": {"string": "ID", "type": "integer"},
             "name": {"string": "Name", "type": "char"},
             "display_name": {"string": "Display Name", "type": "char"},
+            "email": {"string": "Email", "type": "char"},
+            "phone": {"string": "Phone", "type": "char"},
         }
         return conn
 

@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Union
 
 from ..error_sanitizer import ErrorSanitizer
 from ..exceptions import OdooConnectionError, OdooExecutionError, OdooTimeoutError
+from ..performance import select_field_attributes
 from .faults import _fault_as_execution_error
 
 logger = logging.getLogger(__name__)
@@ -197,25 +198,15 @@ class OdooConnectionOrmMixin:
         Returns:
             Dictionary mapping field names to their definitions
         """
-        # Check cache first
-        cached_fields = self._performance_manager.get_cached_fields(model)
-        if cached_fields and not attributes:  # Only use cache if no specific attributes requested
+        # One cache entry per model, the full answer; attributes are cut from it
+        fields = self._performance_manager.get_cached_fields(model)
+        if fields:
             logger.debug(f"Field definitions for {model} retrieved from cache")
-            return cached_fields
-
-        # Get fields from server
-        kwargs = {}
-        if attributes:
-            kwargs["attributes"] = attributes
-
-        with self._performance_manager.monitor.track_operation(f"fields_get_{model}"):
-            fields = self.execute_kw(model, "fields_get", [], kwargs)
-
-        # Cache if we got all attributes
-        if not attributes:
+        else:
+            with self._performance_manager.monitor.track_operation(f"fields_get_{model}"):
+                fields = self.execute_kw(model, "fields_get", [], {})
             self._performance_manager.cache_fields(model, fields)
-
-        return fields
+        return select_field_attributes(fields, attributes)
 
     def search_count(self, model: str, domain: List[Union[str, List[Any]]]) -> int:
         """Count records matching a domain.

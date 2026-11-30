@@ -74,3 +74,55 @@ async def unknown_fields_hint(
     if connection is None or not names or not isinstance(exc, OdooExecutionError):
         return None
     return await run_blocking(connection, unknown_fields_error, connection, model, exc, names)
+
+
+def ignored_values_error(
+    connection: Any, model: str, names: Iterable[str]
+) -> Optional[ValidationError]:
+    """A ValidationError for values Odoo would not save on a create or write, or None.
+
+    Odoo reports success and drops the value when the field is computed and
+    read-only (`readonly` and not `store` in fields_get: no inverse to write
+    through), and older Odoo does the same for an unknown field name. The
+    caller would read the success as saved, so this refuses before the write.
+    It reads the same cached fields_get, and passes when it cannot be read.
+    """
+    if connection is None:
+        return None
+    wanted = [n for n in dict.fromkeys(names) if isinstance(n, str) and n]
+    if not wanted:
+        return None
+    try:
+        known = connection.fields_get(model)
+    except Exception:
+        return None
+    if not isinstance(known, dict) or not known:
+        return None
+    problems = []
+    for name in wanted:
+        info = known.get(name)
+        if not isinstance(info, dict):
+            close = difflib.get_close_matches(name, list(known), n=3, cutoff=0.6)
+            hint = f" (did you mean {' or '.join(close)}?)" if close else ""
+            problems.append(f"Unknown field '{name}' on {model}{hint}")
+        elif info.get("readonly") and info.get("store") is False:
+            problems.append(
+                f"Field '{name}' is computed and read-only on {model}; the value would not be saved"
+            )
+    if not problems:
+        return None
+    return ValidationError(
+        "; ".join(problems) + ". Nothing was written. Leave these fields out, "
+        f"or call method_execute with model='{model}', method='fields_get', "
+        "kwargs={'attributes': ['string', 'type', 'readonly', 'store']} to see the fields."
+    )
+
+
+async def refuse_ignored_values(connection: Any, model: str, vals_list: List[dict]) -> None:
+    """Raise `ignored_values_error` for the field names of every dict in vals_list."""
+    names = [name for vals in vals_list if isinstance(vals, dict) for name in vals]
+    if connection is None or not names:
+        return
+    error = await run_blocking(connection, ignored_values_error, connection, model, names)
+    if error is not None:
+        raise error
