@@ -11,6 +11,15 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Fixed
+- `record_create`, `record_update`, `records_create` and `records_update` refuse
+  a value Odoo would drop while reporting success: a field that is computed and
+  read-only (`readonly` and not `store`), or a field name the model does not
+  have. Nothing is written, and the error names each field (#180).
+- `fields_get` is cached as the full answer per model, and a call that asks for
+  some `attributes` is cut from it instead of going back to Odoo every time
+  (#144).
+
 ## [4.4.0] - 2026-11-18
 
 ### Security

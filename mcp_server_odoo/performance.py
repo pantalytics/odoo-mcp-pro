@@ -29,6 +29,23 @@ from .xmlrpc_transport import DEFAULT_XMLRPC_TIMEOUT, transport_for_url
 logger = get_logger(__name__)
 
 
+def select_field_attributes(
+    fields: Dict[str, Dict[str, Any]], attributes: Optional[List[str]]
+) -> Dict[str, Dict[str, Any]]:
+    """A full fields_get answer cut down to `attributes`, as Odoo would send it.
+
+    fields_get is cached whole per model; a call that asks for some attributes
+    is answered from that one entry instead of a fresh RPC per attribute set.
+    """
+    if not attributes:
+        return fields
+    wanted = set(attributes)
+    return {
+        name: {key: value for key, value in info.items() if key in wanted}
+        for name, info in fields.items()
+    }
+
+
 class ConnectionPool:
     """Thread-safe connection pool for XML-RPC connections."""
 

@@ -13,6 +13,7 @@ import logging
 from typing import Any, Dict, List, Optional, Union
 
 from .exceptions import BLOCKED, OdooConnectionError, OdooExecutionError, OdooTimeoutError
+from .performance import select_field_attributes
 
 logger = logging.getLogger(__name__)
 
@@ -122,7 +123,8 @@ class Json2OrmMixin:
     ) -> Dict[str, Dict[str, Any]]:
         """Get field definitions for a model.
 
-        Results are cached per model (when no specific attributes requested).
+        The full answer is cached per model; `attributes` are cut from it, so a
+        call that names some attributes does not go back to Odoo either.
 
         Args:
             model: Odoo model name
@@ -131,22 +133,11 @@ class Json2OrmMixin:
         Returns:
             Dict mapping field names to their metadata
         """
-        # Check cache (only for full field requests)
-        if not attributes and model in self._fields_cache:
+        if model in self._fields_cache:
             logger.debug(f"Field definitions for {model} retrieved from cache")
-            return self._fields_cache[model]
-
-        kwargs: Dict[str, Any] = {}
-        if attributes:
-            kwargs["attributes"] = attributes
-
-        result = self._call(model, "fields_get", **kwargs)
-
-        # Cache full field requests
-        if not attributes:
-            self._fields_cache[model] = result
-
-        return result
+        else:
+            self._fields_cache[model] = self._call(model, "fields_get")
+        return select_field_attributes(self._fields_cache[model], attributes)
 
     def create(
         self, model: str, values: Dict[str, Any], context: Optional[Dict[str, Any]] = None

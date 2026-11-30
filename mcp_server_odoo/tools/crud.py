@@ -26,6 +26,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .field_hints import refuse_ignored_values
 
 
 class CrudToolsMixin:
@@ -148,6 +149,7 @@ class CrudToolsMixin:
                 # Validate required fields
                 if not values:
                     raise ValidationError("No values provided for record creation")
+                await refuse_ignored_values(connection, model, [values])
 
                 # Create the record, in the company the values name (companies.py)
                 record_id = await run_blocking(
@@ -232,6 +234,7 @@ class CrudToolsMixin:
                 # Validate input
                 if not values:
                     raise ValidationError("No values provided for record update")
+                await refuse_ignored_values(connection, model, [values])
 
                 # Check if record exists (only fetch ID to verify existence)
                 existing = await run_blocking(
