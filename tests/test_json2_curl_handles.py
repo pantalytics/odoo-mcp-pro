@@ -16,6 +16,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from mcp_server_odoo.config import OdooConfig
+from mcp_server_odoo.exceptions import OdooConnectionError
 from mcp_server_odoo.odoo_json2_connection import OdooJSON2Connection
 from tests.helpers.json2_fixtures import json2_config  # noqa: F401
 
@@ -95,3 +96,31 @@ def test_disconnect_never_closes_a_handle_in_use(json2_config):  # noqa: F811
 
     assert conn._client is None
     assert not conn.is_connected
+
+
+def test_a_call_queued_behind_a_disconnect_fails_clearly(json2_config):  # noqa: F811
+    """A call that took the client, then waited while disconnect() ran, says
+    the connection closed instead of sending on a session that is gone."""
+    conn = OdooJSON2Connection(json2_config)
+    conn._connected = True
+    client = MagicMock()
+    conn._client = client
+
+    conn._client_lock.acquire()
+    result = {}
+
+    def call():
+        try:
+            conn._call("res.partner", "search")
+        except OdooConnectionError as e:
+            result["error"] = str(e)
+
+    t = threading.Thread(target=call)
+    t.start()
+    t.join(0.2)  # the call is now waiting for the lock with the old client
+    conn.disconnect()
+    conn._client_lock.release()
+    t.join(5)
+
+    assert result["error"] == "Connection was closed. Try again."
+    client.post.assert_not_called()

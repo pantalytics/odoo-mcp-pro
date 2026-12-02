@@ -145,6 +145,9 @@ class OdooJSON2Connection(Json2OrmMixin):
 
         try:
             with self._client_lock:
+                if client is not self._client:
+                    # disconnect() ran while this call waited for the lock.
+                    raise OdooConnectionError("Connection was closed. Try again.")
                 response = client.post(url, json=body)
         except RequestsError as e:
             msg = str(e).lower()
@@ -286,8 +289,11 @@ class OdooJSON2Connection(Json2OrmMixin):
             OdooConnectionError: If request fails
         """
         try:
+            client = self._client
+            if not client:
+                raise OdooConnectionError("Connection was closed. Try again.")
             with self._client_lock:
-                response = self._client.get(f"{self._base_url}/web/version")
+                response = client.get(f"{self._base_url}/web/version")
         except RequestsError as e:
             raise OdooConnectionError(f"Failed to fetch server version: {e}") from e
 
