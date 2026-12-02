@@ -9,9 +9,14 @@ This is the public, source-available MCP server. Hosted-service features (billin
 management UI, admin dashboard, deploy infrastructure) live in the proprietary
 `odoo-mcp-pro-admin` package and are not tracked here.
 
-## [Unreleased]
+## [4.4.1] - 2026-12-02
 
 ### Fixed
+- A JSON/2 connection used from many threads no longer keeps one curl handle
+  per thread. Each handle held TLS state and an idle socket and was freed only
+  for the thread that closed the connection, so a server with a large thread
+  pool grew until it ran out of memory. A connection now has one handle, and
+  its requests run one at a time (#229).
 - `record_create`, `record_update`, `records_create` and `records_update` refuse
   a value Odoo would drop while reporting success: a field that is computed and
   read-only (`readonly` and not `store`), or a field name the model does not
