@@ -11,6 +11,7 @@ Reference: https://www.odoo.com/documentation/19.0/developer/reference/external_
 """
 
 import logging
+import threading
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
@@ -89,6 +90,11 @@ class OdooJSON2Connection(Json2OrmMixin):
         # impersonation, so customer-side WAFs (Cloudflare bot-detection in
         # particular) don't reject us on TLS fingerprint.
         self._client: Optional[cffi_requests.Session] = None
+        # One request at a time on the client's single curl handle. The
+        # callers' asyncio lock is not enough: a cancelled task releases it
+        # while its worker thread is still inside perform(), and libcurl
+        # must never see two threads on one handle.
+        self._client_lock = threading.Lock()
 
         # Field cache
         self._fields_cache: Dict[str, Dict[str, Dict[str, Any]]] = {}
@@ -126,7 +132,8 @@ class OdooJSON2Connection(Json2OrmMixin):
         Raises:
             OdooConnectionError: If the request fails
         """
-        if not self._client:
+        client = self._client
+        if not client:
             raise OdooConnectionError("Not connected. Call connect() first.")
 
         url = f"{self._json2_url}/{model}/{method}"
@@ -137,7 +144,11 @@ class OdooJSON2Connection(Json2OrmMixin):
         logger.debug(f"JSON/2 call: POST {url} body={body}")
 
         try:
-            response = self._client.post(url, json=body)
+            with self._client_lock:
+                if client is not self._client:
+                    # disconnect() ran while this call waited for the lock.
+                    raise OdooConnectionError("Connection was closed. Try again.")
+                response = client.post(url, json=body)
         except RequestsError as e:
             msg = str(e).lower()
             if "timeout" in msg or "timed out" in msg:
@@ -239,6 +250,14 @@ class OdooJSON2Connection(Json2OrmMixin):
                 # metadata). Don't follow them; a real Odoo API base does not
                 # redirect its /json/2 calls.
                 allow_redirects=False,
+                # One curl handle per session. The default gives every thread
+                # that touches the session its own handle (TLS state, an idle
+                # socket, an eventfd, ~1 MB each) and close() frees only the
+                # calling thread's. On a 64-thread executor every cached
+                # connection grew to 64 handles until the process ran out of
+                # memory (odoo-mcp-pro-admin#754). Calls are serialized by
+                # _client_lock, so one handle is all a connection needs.
+                use_thread_local_curl=False,
             )
 
             # Test connection by fetching server version
@@ -270,7 +289,11 @@ class OdooJSON2Connection(Json2OrmMixin):
             OdooConnectionError: If request fails
         """
         try:
-            response = self._client.get(f"{self._base_url}/web/version")
+            client = self._client
+            if not client:
+                raise OdooConnectionError("Connection was closed. Try again.")
+            with self._client_lock:
+                response = client.get(f"{self._base_url}/web/version")
         except RequestsError as e:
             raise OdooConnectionError(f"Failed to fetch server version: {e}") from e
 
@@ -298,13 +321,24 @@ class OdooJSON2Connection(Json2OrmMixin):
         logger.info("Disconnected from Odoo server")
 
     def _cleanup_client(self) -> None:
-        """Close the HTTP client if open."""
-        if self._client:
-            try:
-                self._client.close()
-            except Exception:
-                pass
-            self._client = None
+        """Close the HTTP client if open.
+
+        Never blocks: a request still running on another thread (its task
+        was cancelled) keeps the session alive by reference, and curl frees
+        the handle when that request lets go of it. Closing it under that
+        request would free memory libcurl is still using.
+        """
+        client, self._client = self._client, None
+        if client is None:
+            return
+        if not self._client_lock.acquire(blocking=False):
+            return
+        try:
+            client.close()
+        except Exception:
+            pass
+        finally:
+            self._client_lock.release()
 
     def authenticate(self, database: Optional[str] = None) -> None:
         """Authenticate with Odoo using Bearer token.
