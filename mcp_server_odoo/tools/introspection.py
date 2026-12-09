@@ -14,6 +14,7 @@ from mcp.types import ToolAnnotations
 
 from ..error_handling import ValidationError
 from ..error_sanitizer import ErrorSanitizer
+from ..exceptions import OdooExecutionError
 from ..logging_config import perf_logger
 from ..schemas import ModelsResult, ResourceTemplatesResult, ServerInfoResult
 from ._common import _current_sub, logger, run_blocking
@@ -189,6 +190,19 @@ class IntrospectionToolsMixin:
                 return {"models": models}
         except ValidationError:
             raise
+        except OdooExecutionError as e:
+            if e.error_type != "AccessError":
+                raise ValidationError(
+                    f"Failed to list models: {ErrorSanitizer.sanitize_message(str(e))}"
+                ) from e
+            # Reading ir.model is a right the Odoo user may not have. Say so,
+            # and say how to go on, instead of a bare access error.
+            raise ValidationError(
+                "Failed to list models: the Odoo user this connection signs in "
+                "as may not read the list of models (ir.model). An Odoo "
+                "administrator can grant that right. Until then, work with a "
+                "model you know by name, e.g. record_search on 'res.partner'."
+            ) from e
         except Exception as e:
             logger.error(f"Error in model_list tool: {e}")
             sanitized_msg = ErrorSanitizer.sanitize_message(str(e))
