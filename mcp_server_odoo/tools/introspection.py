@@ -14,6 +14,7 @@ from mcp.types import ToolAnnotations
 
 from ..error_handling import ValidationError
 from ..error_sanitizer import ErrorSanitizer
+from ..exceptions import OdooExecutionError
 from ..logging_config import perf_logger
 from ..schemas import ModelsResult, ResourceTemplatesResult, ServerInfoResult
 from ._common import _current_sub, logger, run_blocking
@@ -189,6 +190,24 @@ class IntrospectionToolsMixin:
                 return {"models": models}
         except ValidationError:
             raise
+        except OdooExecutionError as e:
+            if e.error_type != "AccessError":
+                raise ValidationError(
+                    f"Failed to list models: {ErrorSanitizer.sanitize_message(str(e))}"
+                ) from e
+            # Checked against Odoo's base ACLs: on 14.0 every internal user reads
+            # ir.model; from 15.0 on only base.group_erp_manager ("Access
+            # Rights") does. The user form shows that group differently per
+            # version: Administration on 15-18, Role on 19 and 20 (20 moved the ACLs to
+            # ir.access.csv, same rule).
+            raise ValidationError(
+                "Failed to list models: this Odoo user may not read the list of "
+                "models (ir.model). An Odoo administrator can grant it on the "
+                "user: Administration = 'Access Rights' or 'Settings' (Odoo "
+                "15-18), or Role = 'Administrator' (Odoo 19 and 20). Until then, work "
+                "with a model you know by name, e.g. record_search on "
+                "'res.partner'."
+            ) from e
         except Exception as e:
             logger.error(f"Error in model_list tool: {e}")
             sanitized_msg = ErrorSanitizer.sanitize_message(str(e))

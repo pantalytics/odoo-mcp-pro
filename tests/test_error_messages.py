@@ -131,6 +131,32 @@ class TestReads:
         with pytest.raises(ValidationError):
             await handler._handle_list_models_tool()
 
+    @pytest.mark.asyncio
+    async def test_list_models_access_error_says_what_to_do(
+        self, handler, mock_connection, mock_access_controller
+    ):
+        mock_access_controller.get_enabled_models.return_value = []
+        mock_connection.search_read.side_effect = OdooExecutionError(
+            "AccessError: You are not allowed to access 'Models' (ir.model) records.",
+            error_type="AccessError",
+        )
+        with pytest.raises(
+            ValidationError,
+            match=r"may not read the list of models.*Access Rights.*Odoo 19.*record_search",
+        ):
+            await handler._handle_list_models_tool()
+
+    @pytest.mark.asyncio
+    async def test_list_models_other_odoo_error_keeps_odoo_text(
+        self, handler, mock_connection, mock_access_controller
+    ):
+        mock_access_controller.get_enabled_models.return_value = []
+        mock_connection.search_read.side_effect = OdooExecutionError(
+            "ValueError: Invalid field 'transient'", error_type="ValueError"
+        )
+        with pytest.raises(ValidationError, match="Invalid field 'transient'"):
+            await handler._handle_list_models_tool()
+
 
 class TestParseDomain:
     def test_python_style_values_survive(self):
