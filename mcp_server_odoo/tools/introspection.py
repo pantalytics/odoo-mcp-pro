@@ -198,12 +198,13 @@ class IntrospectionToolsMixin:
             # Checked against Odoo's base ACLs: on 14.0 every internal user reads
             # ir.model; from 15.0 on only base.group_erp_manager ("Access
             # Rights") does. The user form shows that group differently per
-            # version: Administration on 15-18, Role on 19.
+            # version: Administration on 15-18, Role on 19 and 20 (20 moved the ACLs to
+            # ir.access.csv, same rule).
             raise ValidationError(
                 "Failed to list models: this Odoo user may not read the list of "
                 "models (ir.model). An Odoo administrator can grant it on the "
                 "user: Administration = 'Access Rights' or 'Settings' (Odoo "
-                "15-18), or Role = 'Administrator' (Odoo 19). Until then, work "
+                "15-18), or Role = 'Administrator' (Odoo 19 and 20). Until then, work "
                 "with a model you know by name, e.g. record_search on "
                 "'res.partner'."
             ) from e
