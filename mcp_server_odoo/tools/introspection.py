@@ -195,14 +195,17 @@ class IntrospectionToolsMixin:
                 raise ValidationError(
                     f"Failed to list models: {ErrorSanitizer.sanitize_message(str(e))}"
                 ) from e
-            # Since Odoo 15 only the "Access Rights" group (base.group_erp_manager)
-            # may read ir.model; a plain internal user gets an AccessError.
+            # Checked against Odoo's base ACLs: on 14.0 every internal user reads
+            # ir.model; from 15.0 on only base.group_erp_manager ("Access
+            # Rights") does. The user form shows that group differently per
+            # version: Administration on 15-18, Role on 19.
             raise ValidationError(
-                "Failed to list models: only Odoo users with administration "
-                "rights may read the list of models (ir.model). An Odoo "
-                "administrator can set Administration to 'Access Rights' or "
-                "'Settings' on this user. Until then, work with a model you "
-                "know by name, e.g. record_search on 'res.partner'."
+                "Failed to list models: this Odoo user may not read the list of "
+                "models (ir.model). An Odoo administrator can grant it on the "
+                "user: Administration = 'Access Rights' or 'Settings' (Odoo "
+                "15-18), or Role = 'Administrator' (Odoo 19). Until then, work "
+                "with a model you know by name, e.g. record_search on "
+                "'res.partner'."
             ) from e
         except Exception as e:
             logger.error(f"Error in model_list tool: {e}")

@@ -141,7 +141,8 @@ class TestReads:
             error_type="AccessError",
         )
         with pytest.raises(
-            ValidationError, match=r"administration rights.*Access Rights.*record_search"
+            ValidationError,
+            match=r"may not read the list of models.*Access Rights.*Odoo 19.*record_search",
         ):
             await handler._handle_list_models_tool()
 
