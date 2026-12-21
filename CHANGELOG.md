@@ -11,6 +11,8 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-21
+
 ### Changed
 - Large uploads (ADR 0005) run on the shared `odoo-open-file-upload` library
   (MIT, also used by odoo-open-migrate): its SigV4 and bucket client, upload
