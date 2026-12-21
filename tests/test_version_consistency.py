@@ -1,9 +1,11 @@
-"""The package version is declared in three places (``__version__``,
-``server.SERVER_VERSION``, and ``pyproject.toml``). They must stay in
+"""The package version is declared in four places (``__version__``,
+``server.SERVER_VERSION``, ``pyproject.toml`` and the Claude plugin's
+``.claude-plugin/plugin.json``). They must stay in
 lockstep. A footer once showed a stale version because ``SERVER_VERSION``
 was bumped separately and lagged; these tests stop that from recurring.
 """
 
+import json
 import pathlib
 import re
 
@@ -21,3 +23,10 @@ def test_pyproject_version_matches_package_version():
     match = re.search(r'^version\s*=\s*"([^"]+)"', text, re.MULTILINE)
     assert match, "no version found in pyproject.toml"
     assert match.group(1) == __version__
+
+
+def test_claude_plugin_version_matches_package_version():
+    """The Claude plugin (`.claude-plugin/plugin.json`) ships with the package."""
+    root = pathlib.Path(__file__).resolve().parent.parent
+    manifest = json.loads((root / ".claude-plugin" / "plugin.json").read_text())
+    assert manifest["version"] == __version__
