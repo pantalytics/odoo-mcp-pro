@@ -12,6 +12,7 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 ## [Unreleased]
 
 ### Added
+- `record_update` and `records_update` say what the write changed (#256): `changes` lists, per record, each written field whose value moved, old and new (long values cut to 120 characters, html as "changed (N characters)", binary fields left out, at most 50 entries). When nothing moved the message says so, which shows a write Odoo accepted but did not apply. One read before and one after, only the written fields. `method_execute` gets no such list: what a method touched cannot be found reliably.
 - This repository is now a Claude plugin and a plugin marketplace (`.claude-plugin/`): the hosted connector plus the skills in `skills/`. Add the marketplace `pantalytics/odoo-mcp-pro` in Claude and install `mcp-pro`. The plugin's version follows the package's, checked in `tests/test_version_consistency.py`.
 
 ## [4.12.2] - 2026-12-21

@@ -179,6 +179,14 @@ class UpdateResult(BaseModel):
     record: Dict[str, Any] = Field(description="Essential fields of the updated record")
     url: str = Field(description="Direct URL to the record in Odoo web interface")
     message: str = Field(description="Human-readable success message")
+    changes: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Written fields whose value changed: id, field, old and new "
+        "(long values cut, html as a summary). Empty when nothing changed",
+    )
+    changes_omitted: Optional[int] = Field(
+        default=None, description="How many more changes there were than listed"
+    )
 
 
 # --- Delete Record ---
@@ -336,6 +344,14 @@ class BulkUpdateResult(BaseModel):
     count: int = Field(description="Number of records updated")
     model: str = Field(description="Odoo model name")
     message: str = Field(description="Human-readable success message")
+    changes: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Written fields whose value changed: id, field, old and new "
+        "(long values cut, html as a summary). Empty when nothing changed",
+    )
+    changes_omitted: Optional[int] = Field(
+        default=None, description="How many more changes there were than listed"
+    )
 
 
 class BulkDeleteResult(BaseModel):

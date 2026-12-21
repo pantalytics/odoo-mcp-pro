@@ -27,6 +27,7 @@ from ._common import (
     validate_access,
 )
 from .field_hints import refuse_ignored_values
+from .write_changes import changes_since, snapshot
 
 
 class BulkToolsMixin:
@@ -101,7 +102,8 @@ class BulkToolsMixin:
                     only; ignored when self-hosting a single connection.
 
             Returns:
-                List of updated record IDs with count and confirmation.
+                Updated record IDs with count, and `changes`: each written field
+                whose value moved, per record, old and new.
             """
             result = await self._handle_update_records_tool(model, record_ids, values, connection)
             self._track_usage(_current_sub.get(), "records_update")
@@ -275,16 +277,19 @@ class BulkToolsMixin:
 
                 await refuse_ignored_values(connection, model, [values])
                 context = await write_company_context(connection, model, record_ids, values)
+                taken = await snapshot(connection, model, record_ids, values)
                 await run_blocking(
                     connection, connection.write, model, record_ids, values, context=context
                 )
+                extra, note = await changes_since(connection, model, record_ids, taken)
 
                 return {
                     "success": True,
                     "updated_ids": record_ids,
                     "count": len(record_ids),
                     "model": model,
-                    "message": f"Successfully updated {len(record_ids)} {model} record(s)",
+                    "message": f"Successfully updated {len(record_ids)} {model} record(s).{note}",
+                    **extra,
                 }
 
         except ValidationError:
