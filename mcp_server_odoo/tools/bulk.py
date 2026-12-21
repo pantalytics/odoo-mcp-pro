@@ -26,6 +26,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
 from .write_changes import changes_since, snapshot
 
@@ -222,6 +223,7 @@ class BulkToolsMixin:
                         f"Bulk create limited to {MAX_BULK_SIZE} records, got {len(vals_list)}"
                     )
 
+                vals_list = await map_attachment_content(connection, model, vals_list)
                 await refuse_ignored_values(connection, model, vals_list)
                 created_ids = await run_blocking(
                     connection,
@@ -275,6 +277,7 @@ class BulkToolsMixin:
                         f"Bulk update limited to {MAX_BULK_SIZE} records, got {len(record_ids)}"
                     )
 
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
                 context = await write_company_context(connection, model, record_ids, values)
                 taken = await snapshot(connection, model, record_ids, values)

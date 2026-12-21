@@ -26,6 +26,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
 from .write_changes import changes, describe, field_types, rows_by_id
 
@@ -151,6 +152,7 @@ class CrudToolsMixin:
                 # Validate required fields
                 if not values:
                     raise ValidationError("No values provided for record creation")
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
 
                 # Create the record, in the company the values name (companies.py)
@@ -236,6 +238,7 @@ class CrudToolsMixin:
                 # Validate input
                 if not values:
                     raise ValidationError("No values provided for record update")
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
 
                 # Check the record exists. Not ["id"]: Odoo answers a read of only
