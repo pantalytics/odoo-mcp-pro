@@ -314,6 +314,7 @@ class Json2OrmMixin:
         self,
         model: str,
         method: str,
+        /,
         ids: Optional[List[int]] = None,
         **kwargs: Any,
     ) -> Any:

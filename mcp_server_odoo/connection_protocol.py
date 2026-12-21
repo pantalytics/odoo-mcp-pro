@@ -119,6 +119,7 @@ class OdooConnectionProtocol(Protocol):
         self,
         model: str,
         method: str,
+        /,
         ids: Optional[List[int]] = None,
         **kwargs: Any,
     ) -> Any:
@@ -133,6 +134,9 @@ class OdooConnectionProtocol(Protocol):
             ids: Recordset ids — pass for record-level methods. Omit
                 for class-level (`@api.model`) methods.
             **kwargs: Keyword arguments forwarded to the Odoo method.
+                `model` and `method` are positional-only, so a method with an
+                argument of its own called `model` (e.g.
+                `ir.actions.report.get_valid_action_reports`) still gets it.
 
         Returns:
             Whatever the Odoo method returns.

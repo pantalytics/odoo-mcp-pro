@@ -117,7 +117,7 @@ class OdooJSON2Connection(Json2OrmMixin):
             headers["X-Odoo-Database"] = self._database
         return headers
 
-    def _call(self, model: str, method: str, **kwargs: Any) -> Any:
+    def _call(self, model: str, method: str, /, **kwargs: Any) -> Any:
         """Make a JSON/2 API call.
 
         Args:

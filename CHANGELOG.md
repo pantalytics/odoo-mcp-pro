@@ -9,6 +9,27 @@ This is the public, source-available MCP server. Hosted-service features (billin
 management UI, admin dashboard, deploy infrastructure) live in the proprietary
 `odoo-mcp-pro-admin` package and are not tracked here.
 
+## [Unreleased]
+
+## [4.10.0] - 2026-12-21
+
+### Added
+- `report_list` and `report_get`: Odoo's Print menu (gear icon) for a
+  record, and any entry of it as a PDF download, also a report that was
+  never printed before (a quotation, an invoice, a delivery slip, any model).
+  Same names, same set and the user's own groups, as the web client builds
+  it. Nothing is sent and nothing is posted; a report Odoo is set to keep
+  (`attachment`) stores its PDF on the record, as Print does. Odoo 14 to 19,
+  no module needed (ADR 0006).
+
+### Changed
+- `call_method` on both connection classes takes `model` and `method`
+  positional-only, so an Odoo method with an argument called `model` gets it.
+
+### Docs
+- ADR 0005: large uploads and batches through object storage (proposed;
+  its spike passed against Hetzner Object Storage).
+
 ## [4.9.0] - 2026-12-17
 
 ### Added

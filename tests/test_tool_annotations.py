@@ -31,6 +31,8 @@ EXPECTED = {
     "record_import": (False, True),
     "binary_field_set": (False, True),
     "file_get": (True, False),
+    "report_list": (True, False),
+    "report_get": (False, False),  # renders as Print does; nothing is sent
     "file_upload": (False, True),
     "record_delete": (False, True),
     "records_delete": (False, True),
