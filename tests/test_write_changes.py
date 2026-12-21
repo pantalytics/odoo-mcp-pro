@@ -133,3 +133,62 @@ def test_many_changes_are_counted_not_listed():
     assert len(extra["changes"]) == MAX_CHANGES
     assert extra["changes_omitted"] == 7
     assert "7 more changes not listed" in note
+
+
+@pytest.mark.asyncio
+async def test_link_commands_and_inverse_fields_are_not_compared():
+    fields = {
+        **FIELDS,
+        "tag_ids": {"type": "many2many", "relation": "project.tags"},
+        "password": {"type": "char", "store": False},
+    }
+    conn = _Odoo({5: {"display_name": "T", "tag_ids": [1], "password": False}})
+    conn.fields_get = Mock(return_value=fields)
+    result = await _handler(conn)._handle_update_record_tool(
+        "project.task", 5, {"tag_ids": [[4, 9]], "password": "secret"}
+    )
+    assert "changes" not in result
+    assert "None of" not in result["message"]
+    assert "Not compared: tag_ids, password." in result["message"]
+    assert all("password" not in f and "tag_ids" not in f for f in conn.read_calls)
+
+
+@pytest.mark.asyncio
+async def test_a_full_replace_of_a_link_list_is_compared():
+    conn = _Odoo({5: {"display_name": "T", "name": "a", "tag_ids": [1]}})
+    conn.fields_get = Mock(return_value={**FIELDS, "tag_ids": {"type": "many2many"}})
+    result = await _handler(conn)._handle_update_record_tool(
+        "project.task", 5, {"tag_ids": [[6, 0, [2, 3]]], "name": "a"}
+    )
+    assert result["changes"] == [{"id": 5, "field": "tag_ids", "old": [1], "new": [[6, 0, [2, 3]]]}]
+
+
+@pytest.mark.asyncio
+async def test_a_write_in_a_company_context_is_not_compared(monkeypatch):
+    from mcp_server_odoo.tools import bulk
+
+    async def company(*args, **kwargs):
+        return {"allowed_company_ids": [2]}
+
+    monkeypatch.setattr(bulk, "write_company_context", company)
+    conn = _Odoo({1: {"name": "x"}})
+    result = await _handler(conn)._handle_update_records_tool("project.task", [1], {"name": "y"})
+    assert "changes" not in result
+    assert "not compared" in result["message"]
+    assert conn.read_calls == []
+
+
+@pytest.mark.asyncio
+async def test_a_field_that_cannot_be_read_never_blocks_record_update():
+    conn = _Odoo({5: {"display_name": "T", "name": "a"}})
+    real = conn._read
+
+    def read(model, ids, fields):
+        if fields == ["name"]:
+            raise RuntimeError("AccessError on name")
+        return real(model, ids, fields)
+
+    conn.read = Mock(side_effect=read)
+    result = await _handler(conn)._handle_update_record_tool("project.task", 5, {"name": "b"})
+    assert result["success"] is True
+    conn.write.assert_called_once()

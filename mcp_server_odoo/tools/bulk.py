@@ -238,7 +238,7 @@ class BulkToolsMixin:
                 values = (await prepare_values(connection, model, [values]))[0]
                 context = await write_company_context(connection, model, record_ids, values)
                 context = lang_context(context, lang)
-                taken = await snapshot(connection, model, record_ids, values)
+                taken = await snapshot(connection, model, record_ids, values, context)
                 # A partial properties value is merged per record (#255), so
                 # those records are written one by one.
                 merged = await merge_properties(connection, model, record_ids, values)

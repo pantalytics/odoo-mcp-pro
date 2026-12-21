@@ -13,6 +13,7 @@ Not for method_execute: what a method touched cannot be found reliably.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ._common import logger, run_blocking
@@ -29,24 +30,53 @@ _SKIPPED_TYPES = {"binary", "image"}
 _MAGIC_FIELDS = {"id", "display_name", "__last_update"}
 
 
-async def field_types(connection: Any, model: str, values: Dict[str, Any]) -> Dict[str, str]:
-    """The written fields worth reading back, with their type. Empty when unknown."""
+def _full_replace(value: Any) -> bool:
+    """A link-list value whose result is known: ids, or one (6, 0, ids) command."""
+    if not isinstance(value, (list, tuple)):
+        return value is False
+    if all(isinstance(v, int) and not isinstance(v, bool) for v in value):
+        return True
+    return (
+        len(value) == 1
+        and isinstance(value[0], (list, tuple))
+        and len(value[0]) == 3
+        and value[0][0] == 6
+    )
+
+
+async def field_types(
+    connection: Any, model: str, values: Dict[str, Any]
+) -> Tuple[Dict[str, str], List[str]]:
+    """The written fields to compare, with their type, and those that cannot be.
+
+    Not compared: bytes (binary, image), a link list written with commands
+    whose result is not the value given, and a computed field that is not
+    stored (written through an inverse, e.g. a password: read back it says
+    nothing about the write).
+    """
     try:
         info = await run_blocking(connection, connection.fields_get, model)
     except Exception as e:  # the diff is extra; it never fails the write
         logger.debug("write changes: no fields_get for %s: %s", model, e)
-        return {}
+        return {}, []
     if not isinstance(info, dict):
-        return {}
+        return {}, []
     types: Dict[str, str] = {}
-    for name in values:
+    skipped: List[str] = []
+    for name, value in values.items():
         meta = info.get(name)
         if name in _MAGIC_FIELDS or not isinstance(meta, dict):
             continue
         kind = str(meta.get("type") or "")
-        if kind not in _SKIPPED_TYPES:
+        if (
+            kind in _SKIPPED_TYPES
+            or meta.get("store") is False
+            or (kind in ("one2many", "many2many") and not _full_replace(value))
+        ):
+            skipped.append(name)
+        else:
             types[name] = kind
-    return types
+    return types, skipped
 
 
 async def read_rows(
@@ -128,40 +158,66 @@ def changes(
     return entries[:MAX_CHANGES], max(0, len(entries) - MAX_CHANGES)
 
 
-def describe(found: Optional[Tuple[List[Dict[str, Any]], int]]) -> Tuple[Dict[str, Any], str]:
+@dataclass
+class Snapshot:
+    """What a write is compared against: the fields, and the rows before it."""
+
+    types: Dict[str, str] = field(default_factory=dict)
+    skipped: List[str] = field(default_factory=list)
+    before: Optional[Dict[int, dict]] = None
+    reason: str = ""  # why nothing is compared at all
+
+
+def describe(
+    found: Optional[Tuple[List[Dict[str, Any]], int]], skipped: Iterable[str] = ()
+) -> Tuple[Dict[str, Any], str]:
     """The result keys and a sentence for the message, from `changes`."""
+    skipped = list(skipped)
+    not_compared = f" Not compared: {', '.join(skipped)}." if skipped else ""
     if found is None:
-        return {}, ""
+        return {}, not_compared
     entries, omitted = found
     extra: Dict[str, Any] = {"changes": entries}
     if omitted:
         extra["changes_omitted"] = omitted
     if not entries:
-        return extra, " None of the written fields changed value."
+        which = "compared" if skipped else "written"
+        return extra, f" None of the {which} fields changed value." + not_compared
     fields = sorted({e["field"] for e in entries})
     note = f" Changed: {', '.join(fields)}."
     if omitted:
         note += f" {omitted} more changes not listed."
-    return extra, note
+    return extra, note + not_compared
 
 
 async def snapshot(
-    connection: Any, model: str, ids: List[int], values: Dict[str, Any]
-) -> Tuple[Dict[str, str], Optional[Dict[int, dict]]]:
-    """The field types and the rows before a write."""
-    types = await field_types(connection, model, values)
-    return types, await read_rows(connection, model, ids, types)
-
-
-async def changes_since(
     connection: Any,
     model: str,
     ids: List[int],
-    taken: Tuple[Dict[str, str], Optional[Dict[int, dict]]],
+    values: Dict[str, Any],
+    context: Optional[Dict[str, Any]] = None,
+) -> Snapshot:
+    """The rows before a write. A read in another context than the write's
+    (company, language) could compare different values, so a write with a
+    context is not compared."""
+    if context is not None:
+        return Snapshot(
+            reason=" Changes were not compared (the write ran in a company or language context)."
+        )
+    types, skipped = await field_types(connection, model, values)
+    if not types:
+        reason = f" Not compared: {', '.join(skipped)}." if skipped else ""
+        return Snapshot(skipped=skipped, reason=reason)
+    return Snapshot(types, skipped, await read_rows(connection, model, ids, types))
+
+
+async def changes_since(
+    connection: Any, model: str, ids: List[int], taken: Snapshot
 ) -> Tuple[Dict[str, Any], str]:
     """Read the rows again after the write and describe what moved."""
-    types, before = taken
-    if before is None:
+    if taken.reason:
+        return {}, taken.reason
+    if taken.before is None:
         return {}, ""
-    after = await read_rows(connection, model, ids, types)
-    return describe(changes(before, after, types, ids))
+    after = await read_rows(connection, model, ids, taken.types)
+    return describe(changes(taken.before, after, taken.types, ids), taken.skipped)

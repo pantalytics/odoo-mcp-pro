@@ -28,7 +28,7 @@ from ._common import (
 )
 from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
-from .write_changes import changes, describe, field_types, rows_by_id
+from .write_changes import changes_since, snapshot
 from .write_values import lang_context, merge_properties, prepare_values
 
 
@@ -265,10 +265,8 @@ class CrudToolsMixin:
 
                 # Check the record exists. Not ["id"]: Odoo answers a read of only
                 # the id with the id, missing record or not.
-                # The same read keeps the written fields' old values (#256).
-                types = await field_types(connection, model, values)
                 existing = await run_blocking(
-                    connection, connection.read, model, [record_id], ["display_name", *types]
+                    connection, connection.read, model, [record_id], ["display_name"]
                 )
                 if not existing:
                     raise NotFoundError(f"Record not found: {model} with ID {record_id}")
@@ -280,9 +278,12 @@ class CrudToolsMixin:
                 # Update the record, in its own company for company-specific values
                 context = await write_company_context(connection, model, [record_id], values)
                 context = lang_context(context, lang)
+                # The written fields before, in a read of their own that may fail (#256)
+                taken = await snapshot(connection, model, [record_id], values, context)
                 success = await run_blocking(
                     connection, connection.write, model, [record_id], values, context=context
                 )
+                extra, note = await changes_since(connection, model, [record_id], taken)
 
                 # Return only essential fields to minimize context usage
                 # Users can use record_get if they need more fields
@@ -300,17 +301,13 @@ class CrudToolsMixin:
                     essential_fields = ["id"]
 
                 # Read only the essential fields
-                read_back = list(dict.fromkeys([*essential_fields, *types]))
                 records = await run_blocking(
-                    connection, connection.read, model, [record_id], read_back
+                    connection, connection.read, model, [record_id], essential_fields
                 )
                 if not records:
                     raise ValidationError(
                         f"Failed to read updated record: {model} with ID {record_id}"
                     )
-                found = changes(rows_by_id(existing), rows_by_id(records), types, [record_id])
-                extra, note = describe(found if types else None)
-                records = [{k: v for k, v in records[0].items() if k in essential_fields}]
 
                 # Process dates in the minimal record
                 record = await run_blocking(
