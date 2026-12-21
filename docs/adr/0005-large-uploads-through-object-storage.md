@@ -1,6 +1,6 @@
 # ADR 0005: Large uploads and batches go through object storage
 
-- Status: Proposed. The Hetzner claims below are unmeasured until the spike runs.
+- Status: Proposed. The Hetzner claims are measured (spike passed 2026-12-21).
 - Date: 2026-12-21
 - Deciders: Rutger
 - Relationship: extends `uploads.py` (`file_upload`, the files extension's
@@ -83,7 +83,8 @@ client, presigned multipart parts, byte-for-byte result, ranged GET (206),
 expired link refused, CORS preflight for our origin, lifecycle rule stored.
 Hetzner documents CORS, lifecycle rules and multipart in passing, but not
 presigned PUT, part or object size limits, or a browser PUT (docs.hetzner.com,
-read 2026-12-21). Locally the script passes against moto, which proves the
+read 2026-12-21). Against Hetzner (Falkenstein) every claim passed on 2026-12-21 (the
+spike's README has the run). Locally the script passes against moto, which proves the
 script, not Hetzner (moto does not check signatures, so its expiry check
 fails there). It also notes Hetzner's temporary limits in Nuremberg: hosted
 uses Falkenstein.

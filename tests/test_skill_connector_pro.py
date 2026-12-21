@@ -10,7 +10,10 @@ async def _find(question):
     async with Client(create_fastmcp_app()) as client:
         result = await client.call_tool("skill_find", {"question": question})
     assert not result.is_error
-    return result.structured_content["result"]
+    content = result.structured_content
+    # mcp < 2.4 wraps a dict return as {"result": ...}; 2.4 returns the object
+    # itself. The package allows both (mcp>=2.3.0,<3).
+    return content["result"] if set(content) == {"result"} else content
 
 
 @pytest.mark.asyncio

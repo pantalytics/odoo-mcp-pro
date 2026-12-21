@@ -20,4 +20,9 @@ Measured:
 
 - 2026-12-21, moto 5 (local): every claim passes except the expired link,
   because moto checks no signatures. Proves the script, not a provider.
-- Hetzner Object Storage: not yet run.
+- 2026-12-21, Hetzner Object Storage, Falkenstein (fsn1), bucket
+  `pantalytics-mcp-uploads-staging`, from a GitHub runner (odoo-mcp-pro-admin
+  `ops-staging.yml`, action `upload-storage-check`, run 50729078149): every
+  claim passes. Presigned PUT 200, three presigned parts 200, 12 MB byte for
+  byte, ranged GET 206, expired link 403, CORS preflight 200 for
+  mcp.pantalytics.com with ETag exposed, lifecycle rule stored.
