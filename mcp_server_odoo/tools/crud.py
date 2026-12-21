@@ -27,6 +27,7 @@ from ._common import (
     validate_access,
 )
 from .field_hints import refuse_ignored_values
+from .write_values import prepare_values
 
 
 class CrudToolsMixin:
@@ -53,7 +54,8 @@ class CrudToolsMixin:
 
             Args:
                 model: The Odoo model name (e.g., 'res.partner')
-                values: Field values for the new record
+                values: Field values for the new record. Datetimes may be ISO 8601;
+                    an offset is converted to UTC, no offset is taken as UTC.
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -85,7 +87,8 @@ class CrudToolsMixin:
             Args:
                 model: The Odoo model name (e.g., 'res.partner')
                 record_id: The record ID to update
-                values: Field values to update
+                values: Field values to update. Datetimes may be ISO 8601;
+                    an offset is converted to UTC, no offset is taken as UTC.
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -150,6 +153,7 @@ class CrudToolsMixin:
                 if not values:
                     raise ValidationError("No values provided for record creation")
                 await refuse_ignored_values(connection, model, [values])
+                values = (await prepare_values(connection, model, [values]))[0]
 
                 # Create the record, in the company the values name (companies.py)
                 record_id = await run_blocking(
@@ -235,6 +239,7 @@ class CrudToolsMixin:
                 if not values:
                     raise ValidationError("No values provided for record update")
                 await refuse_ignored_values(connection, model, [values])
+                values = (await prepare_values(connection, model, [values]))[0]
 
                 # Check the record exists. Not ["id"]: Odoo answers a read of only
                 # the id with the id, missing record or not.

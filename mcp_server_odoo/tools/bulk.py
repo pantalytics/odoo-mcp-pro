@@ -27,6 +27,7 @@ from ._common import (
     validate_access,
 )
 from .field_hints import refuse_ignored_values
+from .write_values import prepare_values
 
 
 class BulkToolsMixin:
@@ -221,6 +222,7 @@ class BulkToolsMixin:
                     )
 
                 await refuse_ignored_values(connection, model, vals_list)
+                vals_list = await prepare_values(connection, model, vals_list)
                 created_ids = await run_blocking(
                     connection,
                     connection.create_bulk,
@@ -274,6 +276,7 @@ class BulkToolsMixin:
                     )
 
                 await refuse_ignored_values(connection, model, [values])
+                values = (await prepare_values(connection, model, [values]))[0]
                 context = await write_company_context(connection, model, record_ids, values)
                 await run_blocking(
                     connection, connection.write, model, record_ids, values, context=context
