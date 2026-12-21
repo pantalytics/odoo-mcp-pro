@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcp-server-odoo"
-version = "4.12.0"
+version = "4.12.1"
 description = "AI connector for Odoo ERP -- connect Claude, ChatGPT, and other AI tools to Odoo via MCP (Model Context Protocol)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -39,7 +39,7 @@ dependencies = [
     # Large uploads (ADR 0005): SigV4, the bucket client, upload tokens, the
     # upload page's signer, ranged zip reads and the vendored Uppy drop zone.
     # Shared with odoo-open-migrate; MIT.
-    "odoo-open-file-upload @ git+https://github.com/pantalytics/odoo-open-file-upload.git@6dc9072419e8e806da924d3a7e29cdb318b2f129",
+    "odoo-open-file-upload>=0.1.1,<0.2",
 ]
 
 [project.urls]
@@ -67,10 +67,6 @@ dev = [
 
 [project.scripts]
 mcp-server-odoo = "mcp_server_odoo.__main__:main"
-
-[tool.hatch.metadata]
-# odoo-open-file-upload is pinned by git ref until it has a release on PyPI.
-allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["mcp_server_odoo"]
