@@ -56,7 +56,9 @@ def test_signing_a_put_and_sending_it_lands_in_the_batch(setup):
     signed = r.json()
     assert signed["key"].endswith("/a.pdf") and signed["url"].startswith(SETTINGS.origin)
     assert r.headers["cache-control"] == "no-store"
-    assert fake.send("PUT", signed["url"], b"abc").status_code == 200
+    assert signed["headers"] == {"x-amz-acl": "private"}  # what the page passes to Uppy
+    assert fake.send("PUT", signed["url"], b"abc").status_code == 403
+    assert fake.send("PUT", signed["url"], b"abc", signed["headers"]).status_code == 200
     assert list(fake.objects.values()) == [b"abc"]
 
 
@@ -65,7 +67,8 @@ def test_the_multipart_calls_are_signed_and_refusals_are_json(setup):
     created = client.post(f"{base}/s3/create", json={"name": "a.zip", "size": 9 * 1024 * 1024})
     key = created.json()["key"]
     sealed = {"size": created.json()["size"], "sizeSig": created.json()["sizeSig"]}
-    upload_id = fake.send("POST", created.json()["url"]).text.split("<UploadId>")[1].split("<")[0]
+    started = fake.send("POST", created.json()["url"], headers=created.json()["headers"])
+    upload_id = started.text.split("<UploadId>")[1].split("<")[0]
     for action, extra in [
         ("part", {"partNumber": 2, **sealed}),
         ("list", {}),

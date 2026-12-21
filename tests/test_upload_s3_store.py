@@ -8,11 +8,14 @@ what is tested here is how this package puts them together, and its caps.
 """
 
 import io
+import shlex
 import zipfile
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
 from mcp_server_odoo.downloads import sha256_digest
+from mcp_server_odoo.tools.upload import upload_link
 from mcp_server_odoo.upload_s3 import PART_BYTES, S3UploadStore, upload_store
 from mcp_server_odoo.uploads import UploadRefused, UploadStore
 from tests.helpers.fake_s3 import SETTINGS, FakeS3
@@ -25,6 +28,11 @@ def _store(fake=None, **kw):
     fake = fake or FakeS3()
     store = S3UploadStore(URL, SETTINGS, bucket=fake.bucket(), **kw)
     return store, fake
+
+
+def _signed_headers(url):
+    """The headers a presigned URL signs, lower case."""
+    return parse_qs(urlsplit(url).query)["X-Amz-SignedHeaders"][0].split(";")
 
 
 def _file(data=PDF, fid="f1"):
@@ -48,11 +56,18 @@ async def test_files_extension_target_is_a_presigned_put_bound_to_its_size():
     target = targets[0]
     assert target["url"].startswith(SETTINGS.origin + "/uploads/")
     assert "content-length" in target["url"].lower()
-    assert target["headers"] == {"Content-Type": "application/pdf"}
-    assert fake.send("PUT", target["url"], PDF[:-1]).status_code == 403  # wrong size
+    # The client sends these headers; x-amz-acl is signed, Content-Type is not.
+    assert target["headers"] == {"Content-Type": "application/pdf", "x-amz-acl": "private"}
+    assert "x-amz-acl" in _signed_headers(target["url"])
+    assert "content-type" not in _signed_headers(target["url"])
+    headers = target["headers"]
+    assert fake.send("PUT", target["url"], PDF[:-1], headers).status_code == 403  # wrong size
+    assert fake.send("PUT", target["url"], PDF).status_code == 403  # no x-amz-acl
+    public = {**headers, "x-amz-acl": "public-read"}
+    assert fake.send("PUT", target["url"], PDF, public).status_code == 403
     with pytest.raises(UploadRefused, match="not arrived"):
         await store.take(state, "alice", "call")
-    assert fake.send("PUT", target["url"], PDF).status_code == 200
+    assert fake.send("PUT", target["url"], PDF, headers).status_code == 200
     with pytest.raises(UploadRefused, match="another call"):
         await store.take(state, "alice", "other call")
     with pytest.raises(UploadRefused, match="someone else"):
@@ -70,7 +85,7 @@ async def test_a_file_that_does_not_match_its_digest_ends_the_state():
     store, fake = _store()
     state, targets = store.ask("alice", "c", [_file()])
     other = PDF.replace(b"x", b"y")
-    fake.send("PUT", targets[0]["url"], other)
+    fake.send("PUT", targets[0]["url"], other, targets[0]["headers"])
     with pytest.raises(UploadRefused, match="digest"):
         await store.take(state, "alice", "c")
     assert fake.objects == {}
@@ -103,10 +118,10 @@ def _drop(store, fake, batch, name, data):
     body = {"name": name, "type": "application/octet-stream", "size": len(data)}
     if len(data) <= PART_BYTES:
         signed = sign(store, batch, "put", body)
-        assert fake.send("PUT", signed["url"], data).status_code == 200
+        assert fake.send("PUT", signed["url"], data, signed["headers"]).status_code == 200
         return signed["key"]
     created = sign(store, batch, "create", body)
-    response = fake.send("POST", created["url"])
+    response = fake.send("POST", created["url"], headers=created["headers"])
     upload_id = response.text.split("<UploadId>")[1].split("<")[0]
     key = created["key"]
     sealed = {"size": created["size"], "sizeSig": created["sizeSig"]}
@@ -245,8 +260,12 @@ def test_a_size_bound_put_and_a_part_go_to_the_bucket_signed():
     store, fake = _store()
     batch, _ = store.ask_page("alice", "call")
     signed = sign(store, batch, "put", {"name": "a.pdf", "size": len(PDF)})
-    assert fake.send("PUT", signed["url"], PDF + b"x").status_code == 403  # wrong size
-    assert fake.send("PUT", signed["url"], PDF).status_code == 200
+    assert signed["headers"] == {"x-amz-acl": "private"}
+    assert "x-amz-acl" in _signed_headers(signed["url"])
+    headers = signed["headers"]
+    assert fake.send("PUT", signed["url"], PDF + b"x", headers).status_code == 403  # wrong size
+    assert fake.send("PUT", signed["url"], PDF).status_code == 403  # no x-amz-acl
+    assert fake.send("PUT", signed["url"], PDF, headers).status_code == 200
     assert fake.objects[signed["key"]] == PDF
 
 
@@ -278,7 +297,11 @@ def test_complete_measures_the_parts_and_aborts_an_upload_over_the_cap():
     store, fake = _store(max_batch_bytes=12 * 1024 * 1024)
     batch, _ = store.ask_page("alice", "call")
     created = sign(store, batch, "create", {"name": "a.zip", "size": 9 * 1024 * 1024})
-    upload_id = fake.send("POST", created["url"]).text.split("<UploadId>")[1].split("<")[0]
+    assert created["headers"] == {"x-amz-acl": "private"}
+    assert "x-amz-acl" in _signed_headers(created["url"])
+    assert fake.send("POST", created["url"]).status_code == 403  # no x-amz-acl
+    response = fake.send("POST", created["url"], headers=created["headers"])
+    upload_id = response.text.split("<UploadId>")[1].split("<")[0]
     sealed = {"size": created["size"], "sizeSig": created["sizeSig"]}
     body = {"key": created["key"], "uploadId": upload_id, **sealed}
     with pytest.raises(Refused):  # 9 MiB is two parts; a third is not signed
@@ -332,3 +355,15 @@ async def test_listing_pages_through_a_long_batch():
     for i in range(5):
         _drop(store, fake, batch, f"f{i}.txt", b"t" * (i + 1))
     assert len(await store.batch_files(batch, "alice")) == 5
+
+
+def test_the_curl_for_a_bucket_sends_the_signed_acl():
+    """A client without the files extension runs the curl: it must carry x-amz-acl."""
+    store, fake = _store()
+    state, targets = store.ask("alice", "c", [_file()])
+    link = upload_link(state, targets[0], _file()).structured_content
+    assert link["upload_headers"] == targets[0]["headers"]
+    args = shlex.split(link["curl"])
+    sent = dict(args[i + 1].split(": ", 1) for i, a in enumerate(args) if a == "-H")
+    assert sent == {"Content-Type": "application/pdf", "x-amz-acl": "private"}
+    assert fake.send("PUT", args[-1], PDF, sent).status_code == 200
