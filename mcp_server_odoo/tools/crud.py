@@ -82,7 +82,8 @@ class CrudToolsMixin:
             values: Dict[str, Any],
             connection: Optional[str] = None,
         ) -> UpdateResult:
-            """Update an existing record.
+            """Update an existing record. To change part of an html field (an
+            article body, a description), use html_field_patch instead.
 
             Args:
                 model: The Odoo model name (e.g., 'res.partner')

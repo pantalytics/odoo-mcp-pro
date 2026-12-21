@@ -30,6 +30,7 @@ from .crud import CrudToolsMixin
 from .export import ExportToolsMixin
 from .files import FileToolsMixin
 from .formatting import FormattingMixin
+from .html_patch import HtmlPatchToolsMixin
 from .introspection import IntrospectionToolsMixin
 from .messaging import MessagingToolsMixin
 from .methods import MethodsToolsMixin
@@ -48,6 +49,7 @@ class OdooToolHandler(
     IntrospectionToolsMixin,
     CrudToolsMixin,
     BulkToolsMixin,
+    HtmlPatchToolsMixin,
     BinaryToolsMixin,
     FileToolsMixin,
     ReportToolsMixin,
@@ -148,6 +150,7 @@ class OdooToolHandler(
         self._register_introspection_tools()
         self._register_crud_tools()
         self._register_bulk_tools()
+        self._register_html_patch_tools()
         self._register_binary_tools()
         self._register_file_tools()
         self._register_report_tools()

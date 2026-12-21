@@ -135,7 +135,8 @@ odoo-mcp-pro is an Odoo connector that implements [MCP (Model Context Protocol)]
 | `model_list` | Discover available Odoo models |
 | `resource_template_list` | Discover available resource URI templates |
 | `record_create` / `records_create` | Create one or multiple records |
-| `record_update` / `records_update` | Update one or multiple records |
+| `record_update` / `records_update` | Update one or multiple records; the answer lists each field whose value changed, old and new |
+| `html_field_patch` | Change part of an html field (a Knowledge article, a task description): append, replace an exact passage, or replace the section under a heading, without resending the whole field |
 | `record_delete` / `records_delete` | Delete one or multiple records |
 | `record_import` | Idempotent upsert via external IDs (same as Odoo CSV import) |
 | `file_upload` | Put a file into Odoo (an attachment on a record, or an image/binary field) without the bytes passing through the AI: through a page the user drops it on (works in any chat), the chat's own file transfer, or a file on disk through an upload link. `via` lets the AI or the user pick the way in |

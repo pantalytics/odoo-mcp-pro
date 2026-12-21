@@ -18,6 +18,7 @@ VERBS = {
     "get",
     "import",
     "list",
+    "patch",
     "post",
     "register",
     "search",
