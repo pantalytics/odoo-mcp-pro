@@ -19,6 +19,7 @@ VERBS = {
     "import",
     "list",
     "post",
+    "print",  # report_print: the name of the Odoo menu it mirrors
     "register",
     "search",
     "set",

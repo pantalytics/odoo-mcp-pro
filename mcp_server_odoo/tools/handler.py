@@ -34,6 +34,7 @@ from .introspection import IntrospectionToolsMixin
 from .messaging import MessagingToolsMixin
 from .methods import MethodsToolsMixin
 from .query import QueryToolsMixin
+from .reports import ReportToolsMixin
 from .strict_args import forbid_unknown_arguments
 from .upload import UploadToolsMixin
 
@@ -48,6 +49,7 @@ class OdooToolHandler(
     BulkToolsMixin,
     BinaryToolsMixin,
     FileToolsMixin,
+    ReportToolsMixin,
     UploadToolsMixin,
     MessagingToolsMixin,
     MethodsToolsMixin,
@@ -146,6 +148,7 @@ class OdooToolHandler(
         self._register_bulk_tools()
         self._register_binary_tools()
         self._register_file_tools()
+        self._register_report_tools()
         self._register_upload_tools()
         self._register_messaging_tools()
         self._register_methods_tools()

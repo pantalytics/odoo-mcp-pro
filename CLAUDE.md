@@ -132,7 +132,7 @@ collection time).
 | File | Role |
 |------|------|
 | `server.py` | Factory pattern, `MCPServer` setup, stdio/HTTP runners |
-| `tools/` | MCP tools as mixins on `OdooToolHandler` (crud, query, aggregate, export, bulk, binary, files, upload, messaging, introspection, methods); `apps.py` + `payment_register.html` are the one MCP App, `input_required.py` the 2026-07-28 form round trip |
+| `tools/` | MCP tools as mixins on `OdooToolHandler` (crud, query, aggregate, export, bulk, binary, files, reports, upload, messaging, introspection, methods); `reports.py` + `print_menu.py` + `report_render.py` are the Print menu (ADR 0006); `apps.py` + `payment_register.html` are the one MCP App, `input_required.py` the 2026-07-28 form round trip |
 | `resources/` | MCP resources (URI-based): handler, retrieval, formatting |
 | `schemas.py` | Pydantic result models |
 | `downloads.py` | Files extension: the in-memory download store behind `file_get` and its `/downloads/{token}` route |

@@ -10,9 +10,9 @@ files extension's download target, so the client fetches the file itself
 (issue #238). A client without the extension gets the link as text; a server
 without a public address says where the file is in Odoo.
 
-Rendering a report that was never generated is not here: Odoo offers no
-public RPC method that renders one (``_render_qweb_pdf`` is private and the
-``/report`` routes want a browser session, not an API key).
+Rendering a report that was never generated is ``report_print``'s job
+(tools/reports.py, ADR 0006): Odoo offers no public RPC method that renders
+one, so it goes through the mail template machinery instead.
 """
 
 from __future__ import annotations
@@ -162,8 +162,8 @@ class FileToolsMixin:
             ["res_id", "=", ...]]) or `model` + `record_id` + `field_name` for
             a binary/image field such as product.template.image_1920.
 
-            A report that was never generated (no PDF attached to the record
-            yet) cannot be rendered through this tool.
+            For a report Odoo prints on demand (the Print menu: quotation,
+            invoice, delivery slip), use report_list and report_print instead.
 
             Args:
                 attachment_id: ir.attachment id of the file.
@@ -341,9 +341,12 @@ class FileToolsMixin:
         return data
 
     def _deliver(
-        self, data: bytes, name: str, mime_type: str, odoo_url: str, ctx: Any
+        self, data: bytes, name: str, mime_type: str, odoo_url: str, ctx: Any, note: str = ""
     ) -> CallToolResult:
-        """Put the file behind a link and say how the user gets it."""
+        """Put the file behind a link and say how the user gets it.
+
+        ``note`` is a sentence added to the message (report_print says there
+        what Odoo kept of the print)."""
         size = len(data)
         meta: Optional[Dict[str, Any]] = None
         if self.downloads is None:
@@ -373,6 +376,8 @@ class FileToolsMixin:
                     f"file downloads. Give the user this link to {name} ({size} bytes), "
                     f"which works for an hour: {url}"
                 )
+        if note:
+            message = f"{message} {note}"
         result = FileGetResult(
             name=name,
             mime_type=mime_type,
