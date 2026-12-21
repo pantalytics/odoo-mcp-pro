@@ -76,11 +76,11 @@ Your data stays in Odoo -- the server is a stateless proxy. API keys are encrypt
 
 The plugin adds the hosted connector to Claude along with the skills in [`skills/`](skills/): imports, reports, CRM, stock, setup and more.
 
-- **Claude (web, desktop):** Customize > Plugins > Add > Add marketplace, enter `pantalytics/odoo-mcp-pro`, then install **odoo-pantalytics**.
+- **Claude (web, desktop):** Customize > Plugins > Add > Add marketplace, enter `pantalytics/odoo-mcp-pro`, then install **mcp-pro**.
 - **Claude Code:**
 
   ```
-  /plugin install odoo-pantalytics --marketplace pantalytics/odoo-mcp-pro
+  /plugin install mcp-pro --marketplace pantalytics/odoo-mcp-pro
   ```
 
 Then sign in with your Pantalytics account when Claude asks. A Team or Enterprise owner can add the marketplace once for the whole organization.

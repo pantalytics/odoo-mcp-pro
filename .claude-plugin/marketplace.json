@@ -7,7 +7,7 @@
   "description": "Pantalytics plugins for Odoo.",
   "plugins": [
     {
-      "name": "odoo-pantalytics",
+      "name": "mcp-pro",
       "source": "./",
       "description": "Work in your Odoo from Claude: records, invoices, CRM, stock and projects, plus skills for imports, reporting and setup."
     }

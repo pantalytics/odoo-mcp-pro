@@ -1,5 +1,5 @@
 {
-  "name": "odoo-pantalytics",
+  "name": "mcp-pro",
   "version": "4.12.1",
   "description": "Work in your Odoo from Claude: search, create and update records, invoices, CRM, stock and projects, plus skills for imports, reporting and setting Odoo up. Connects to your own Odoo through Pantalytics.",
   "author": {
@@ -19,7 +19,7 @@
     "mcp"
   ],
   "mcpServers": {
-    "odoo-pantalytics": {
+    "mcp-pro": {
       "type": "http",
       "url": "https://mcp.pantalytics.com/mcp"
     }
