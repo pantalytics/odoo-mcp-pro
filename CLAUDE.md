@@ -45,7 +45,9 @@ The SaaS features (multi-tenant, OAuth, admin UI, billing) live in the private
   `connection_protocol.OdooConnectionProtocol`, `tools._common.run_blocking`,
   `safe_fetch.is_unreachable_host`, `classification.is_odoo_platform_host`,
   `exceptions.{BLOCKED, OdooExecutionError, OdooTimeoutError}`,
-  `server.STREAMABLE_HTTP_OPTIONS`, `downloads.{DownloadStore, download_route}`, `uploads.{UploadStore, upload_route}`, and the logger names of
+  `server.STREAMABLE_HTTP_OPTIONS`, `downloads.{DownloadStore, download_route}`, `uploads.{UploadStore, upload_route}`,
+  `upload_s3.{S3UploadStore, upload_store}`, `config.load_upload_s3_settings`,
+  `s3_sign.S3Settings`, and the logger names of
   `odoo_json2_connection`, `odoo_json2_orm` and `odoo_connection.orm` (admin
   silences them while it writes a secret). Breaking any of these breaks admin;
   `tests/test_admin_contract.py` pins the list, change both together.
@@ -77,7 +79,9 @@ coordination with the admin repo):
 - `tools.OdooToolHandler.uploads` — the `UploadStore` behind `file_upload`.
   Set it, mount `uploads.upload_route(store)` and pass
   `create_fastmcp_app(file_uploads=True)` together, or the client is told
-  uploads exist where they do not
+  uploads exist where they do not. With a bucket, build the store with
+  `upload_s3.upload_store(public_url, config.load_upload_s3_settings())`; the
+  same `upload_route(store)` then serves the Uppy page and its signing calls
 - `transport_owner` — both connection classes answer it with themselves; a
   wrapper that is new per call (admin's tracking proxy) forwards it to the
   wrapped connection, so `tools._common.run_blocking` serializes on one lock
@@ -137,6 +141,7 @@ collection time).
 | `schemas.py` | Pydantic result models |
 | `downloads.py` | Files extension: the in-memory download store behind `file_get` and its `/downloads/{token}` route |
 | `uploads.py` | Files extension, upload half: request states and bytes behind `file_upload`, `PUT /uploads/{token}` |
+| `upload_s3.py` | ADR 0005: uploads into an S3 bucket, batches; `s3_sign.py` (SigV4), `object_storage.py` (server-side calls, ranged zip reads), `upload_tokens.py` (signed state, caps), `upload_batch_files.py`, `upload_s3_routes.py` + `upload_batch_page.html` (Uppy, vendored in `static/uppy/`) |
 | `odoo_json2_connection.py` | JSON/2 client (httpx, Odoo 19+); ORM mixin in `odoo_json2_orm.py` |
 | `odoo_connection/` | XML-RPC client (stdlib, Odoo 14-18): core, auth, orm |
 | `connection_protocol.py` | Protocol class for connection interface |

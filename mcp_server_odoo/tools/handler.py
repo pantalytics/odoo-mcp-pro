@@ -37,6 +37,7 @@ from .query import QueryToolsMixin
 from .reports import ReportToolsMixin
 from .strict_args import forbid_unknown_arguments
 from .upload import UploadToolsMixin
+from .upload_batch import UploadBatchToolsMixin
 
 
 class OdooToolHandler(
@@ -51,6 +52,7 @@ class OdooToolHandler(
     FileToolsMixin,
     ReportToolsMixin,
     UploadToolsMixin,
+    UploadBatchToolsMixin,
     MessagingToolsMixin,
     MethodsToolsMixin,
     RegisterPaymentToolsMixin,
@@ -150,6 +152,7 @@ class OdooToolHandler(
         self._register_file_tools()
         self._register_report_tools()
         self._register_upload_tools()
+        self._register_upload_batch_tools()
         self._register_messaging_tools()
         self._register_methods_tools()
         self._register_payment_tools()

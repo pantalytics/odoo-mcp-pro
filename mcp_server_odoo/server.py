@@ -38,7 +38,8 @@ from .skills import SkillCallHook, register_skills
 from .tool_aliases import LEGACY_TOOL_NAMES, accept_legacy_tool_names
 from .tools import register_tools
 from .tools.apps import odoo_apps
-from .uploads import UploadStore, upload_route
+from .upload_s3 import upload_store
+from .uploads import upload_route
 from .version_detect import detect_api_version
 
 # Set up logging
@@ -46,7 +47,7 @@ logger = get_logger(__name__)
 
 # Server version. Must match __version__ and pyproject.toml; enforced by
 # tests/test_version_consistency.py so it cannot silently drift.
-SERVER_VERSION = "4.10.0"
+SERVER_VERSION = "4.11.0"
 GIT_COMMIT = os.environ.get("GIT_COMMIT", "unknown")
 _BUILD_ORIGIN = "pnl-mcp-7f3a"  # Pantalytics provenance tag
 
@@ -395,10 +396,12 @@ class OdooMCPServer:
                 store = DownloadStore(public_url)
                 self.tool_handler.downloads = store
                 asgi_app.routes.insert(0, download_route(store))
-                uploads = UploadStore(public_url)
+                uploads = upload_store(public_url, self.config.upload_s3)
                 self.tool_handler.uploads = uploads
                 asgi_app.routes.insert(0, upload_route(uploads))
                 logger.info(f"file_get serves downloads at {store.public_url}/downloads/")
+                if self.config.upload_s3:
+                    logger.info(f"file_upload takes files into {self.config.upload_s3.origin}")
 
             from .usage import track_event
 

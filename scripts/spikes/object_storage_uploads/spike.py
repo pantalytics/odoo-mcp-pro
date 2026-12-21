@@ -22,7 +22,11 @@ import boto3
 import httpx
 from botocore.config import Config
 
-ORIGIN = "https://mcp.pantalytics.com"
+# The origin the upload page is served from: the bucket's CORS rule allows it
+# alone. One bucket per environment, so one origin per bucket.
+ORIGIN = os.environ.get("S3_ORIGIN", "").strip() or sys.exit(
+    "Set S3_ORIGIN, e.g. https://mcp.pantalytics.com."
+)
 PART = 5 * 1024 * 1024  # S3's smallest part, the last excepted
 
 
@@ -64,6 +68,33 @@ def main():
         check("presigned PUT from a plain client", r.status_code == 200, r.status_code)
         got = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
         check("the object holds exactly what was sent", got == body)
+
+        # 1b. The package's own signer (stdlib SigV4, ADR decision 7): a PUT
+        # bound to its size by a signed content-length, the wrong size refused,
+        # and the server-side calls (ranged GET, list, delete) with signed headers.
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+        from mcp_server_odoo.object_storage import S3Client
+        from mcp_server_odoo.s3_sign import S3Settings, presign
+
+        ours = S3Settings(
+            env("S3_ENDPOINT"), env("S3_REGION"), bucket, env("S3_ACCESS_KEY"), env("S3_SECRET_KEY")
+        )
+        key = prefix + "ours.bin"
+        signed = presign(ours, "PUT", key, headers={"content-length": str(len(body))})
+        check(
+            "our presign, wrong size refused",
+            http.put(signed, content=body + b"x").status_code == 403,
+        )
+        r = http.put(signed, content=body)
+        written.append(key)
+        check("our presigned PUT with signed content-length", r.status_code == 200, r.status_code)
+        client = S3Client(ours)
+        check("our ranged GET", client.get(key, start=0, end=3) == body[:4])
+        check(
+            "our ListObjectsV2", [o.key for o in client.list(prefix)] == [prefix + "one.pdf", key]
+        )
+        client.delete(key)
+        check("our DELETE", client.head(key) is None)
 
         # 2. Multipart, every part through its own presigned URL.
         key = prefix + "big.zip"

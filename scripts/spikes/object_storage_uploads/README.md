@@ -9,9 +9,14 @@ on the first claim that fails. Imported by nothing.
 ```bash
 pip install boto3 httpx
 S3_ENDPOINT=https://fsn1.your-objectstorage.com S3_REGION=fsn1 \
-S3_BUCKET=<bucket> S3_ACCESS_KEY=<key> S3_SECRET_KEY=<secret> \
+S3_BUCKET=<bucket> S3_ORIGIN=https://mcp.pantalytics.com \
+S3_ACCESS_KEY=<key> S3_SECRET_KEY=<secret> \
 python scripts/spikes/object_storage_uploads/spike.py
 ```
+
+Claim 1b runs the package's own signer (`s3_sign.py`, no boto3): a PUT bound to its size
+by a signed `content-length`, the wrong size refused, and its signed ranged GET, list and
+delete. Run it from a checkout with the package importable (`pip install -e .`).
 
 Use a bucket made for uploads: the script sets its CORS rule and lifecycle
 rule. It writes only under `spike/<random>/` and removes what it wrote.

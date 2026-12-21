@@ -13,9 +13,38 @@ for connecting to Odoo via JSON/2 or XML-RPC.
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Literal, Optional
+from typing import Dict, Literal, Mapping, Optional
 
 from dotenv import load_dotenv
+
+from .s3_sign import S3Settings
+
+UPLOAD_S3_VARS = {
+    "endpoint": "ODOO_MCP_UPLOAD_S3_ENDPOINT",
+    "region": "ODOO_MCP_UPLOAD_S3_REGION",
+    "bucket": "ODOO_MCP_UPLOAD_S3_BUCKET",
+    "access_key": "ODOO_MCP_UPLOAD_S3_ACCESS_KEY",
+    "secret_key": "ODOO_MCP_UPLOAD_S3_SECRET_KEY",
+}
+"""The upload bucket (ADR 0005): all five, or none and uploads stay in memory."""
+
+
+def load_upload_s3_settings(env: Optional[Mapping[str, str]] = None) -> Optional[S3Settings]:
+    """The upload bucket from the environment, None when none is configured.
+
+    A partial configuration is an error, never a quiet fall back to memory:
+    whoever set four of the five meant uploads to go to the bucket.
+    """
+    env = os.environ if env is None else env
+    values = {field: (env.get(var) or "").strip() for field, var in UPLOAD_S3_VARS.items()}
+    if not any(values.values()):
+        return None
+    missing = [UPLOAD_S3_VARS[f] for f, v in values.items() if not v]
+    if missing:
+        raise ValueError(
+            "The upload bucket needs all of ODOO_MCP_UPLOAD_S3_*; missing: " + ", ".join(missing)
+        )
+    return S3Settings(**values)
 
 
 @dataclass
@@ -44,6 +73,8 @@ class OdooConfig:
     # Address clients reach the HTTP server at, for file_get's download links.
     # Unset: file_get points to the file in Odoo instead (stdio has no links).
     public_url: Optional[str] = None
+    # Upload bucket (ODOO_MCP_UPLOAD_S3_*). Unset: uploads stay in memory.
+    upload_s3: Optional[S3Settings] = None
 
     # API version: set by auto-detection after connecting (json2 for Odoo 19+, xmlrpc for 14-18)
     api_version: Literal["auto", "xmlrpc", "json2"] = "auto"
@@ -76,6 +107,11 @@ class OdooConfig:
 
         if self.public_url and not self.public_url.startswith(("http://", "https://")):
             raise ValueError("ODOO_MCP_PUBLIC_URL must start with http:// or https://")
+
+        if self.upload_s3 and not self.public_url:
+            raise ValueError(
+                "ODOO_MCP_UPLOAD_S3_* needs ODOO_MCP_PUBLIC_URL: the upload page lives there"
+            )
 
         # Validate numeric fields
         if self.default_limit <= 0:
@@ -204,6 +240,7 @@ def load_config(env_file: Optional[Path] = None) -> OdooConfig:
         host=os.getenv("ODOO_MCP_HOST", "localhost").strip(),
         port=get_int_env("ODOO_MCP_PORT", 8000),
         public_url=os.getenv("ODOO_MCP_PUBLIC_URL", "").strip() or None,
+        upload_s3=load_upload_s3_settings(),
     )
 
     return config

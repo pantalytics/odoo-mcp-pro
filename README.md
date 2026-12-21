@@ -125,7 +125,8 @@ odoo-mcp-pro is an Odoo connector that implements [MCP (Model Context Protocol)]
 | `record_update` / `records_update` | Update one or multiple records |
 | `record_delete` / `records_delete` | Delete one or multiple records |
 | `record_import` | Idempotent upsert via external IDs (same as Odoo CSV import) |
-| `file_upload` | Put a file into Odoo (an attachment on a record, or an image/binary field) without the bytes passing through the AI: through a page the user drops it on (works in any chat), the chat's own file transfer, or a file on disk through an upload link |
+| `file_upload` | Put a file into Odoo (an attachment on a record, or an image/binary field) without the bytes passing through the AI: through a page the user drops it on (works in any chat), the chat's own file transfer, or a file on disk through an upload link. `via` lets the AI or the user pick the way in |
+| `file_batch_list` | With an upload bucket (`ODOO_MCP_UPLOAD_S3_*`): the files the user dropped on the upload page, many at once or a zip (its members read without unpacking it), for `file_upload` / `binary_field_set` to put in Odoo one by one |
 | `file_get` | Hand the user a stored file (an attachment such as an invoice PDF, or an image field) as a download, without the bytes passing through the AI |
 | `report_list` / `report_get` | Odoo's Print menu (gear icon) for a record, and one of its reports as a PDF download: a quotation, invoice or delivery slip, also one never printed before. Nothing is sent or posted |
 | `server_info_get` | Server version, connection status |
@@ -135,7 +136,7 @@ odoo-mcp-pro is an Odoo connector that implements [MCP (Model Context Protocol)]
 ## Security
 
 - **Odoo is the boss.** All data, permissions, and business logic live in Odoo. Each user's API key determines what they can see and do -- ACLs and record rules apply as normal.
-- **Stateless proxy.** The MCP server doesn't store or cache your business data. The one exception: a file handed out by `file_get` or `report_get`, or sent for `file_upload`, stays in the server's memory for up to an hour, behind an unguessable link.
+- **Stateless proxy.** The MCP server doesn't store or cache your business data. The one exception: a file handed out by `file_get` or `report_get`, or sent for `file_upload`, stays in the server's memory for up to an hour, behind an unguessable link. With an upload bucket configured, uploads go to that bucket instead, straight from the browser, and are deleted once used (a lifecycle rule removes leftovers after a day).
 - **API keys encrypted at rest** using AES-128 (Fernet). Never exposed to the AI, the browser, or logs.
 - **You stay in control.** Revoke your API key in Odoo at any time to instantly cut off access.
 - **Found a vulnerability?** Mail [rutger@pantalytics.com](mailto:rutger@pantalytics.com), see [SECURITY.md](SECURITY.md). Reporters are credited in the changelog.

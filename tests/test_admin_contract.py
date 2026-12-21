@@ -28,6 +28,12 @@ ADMIN_IMPORTS = [
     ("mcp_server_odoo.downloads", "download_route"),
     ("mcp_server_odoo.uploads", "UploadStore"),
     ("mcp_server_odoo.uploads", "upload_route"),
+    # ADR 0005: admin builds the store from the same settings and mounts the
+    # same upload_route; with a bucket it serves the Uppy page and signing.
+    ("mcp_server_odoo.upload_s3", "S3UploadStore"),
+    ("mcp_server_odoo.upload_s3", "upload_store"),
+    ("mcp_server_odoo.config", "load_upload_s3_settings"),
+    ("mcp_server_odoo.s3_sign", "S3Settings"),
     ("mcp_server_odoo.exceptions", "BLOCKED"),
     ("mcp_server_odoo.exceptions", "OdooConnectionError"),
     ("mcp_server_odoo.exceptions", "OdooExecutionError"),
@@ -64,6 +70,13 @@ def test_create_fastmcp_app_signature():
     for kw in ("auth", "token_verifier", "extra_instructions", "on_skill_call", "file_uploads"):
         assert kw in params, kw
         assert params[kw].kind is inspect.Parameter.KEYWORD_ONLY
+
+
+def test_upload_store_takes_the_settings_admin_passes():
+    from mcp_server_odoo.upload_s3 import upload_store
+
+    params = inspect.signature(upload_store).parameters
+    assert list(params) == ["public_url", "settings"]
 
 
 def test_streamable_http_options():
