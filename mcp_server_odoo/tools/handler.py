@@ -30,6 +30,7 @@ from .crud import CrudToolsMixin
 from .export import ExportToolsMixin
 from .files import FileToolsMixin
 from .formatting import FormattingMixin
+from .importing import ImportToolsMixin
 from .introspection import IntrospectionToolsMixin
 from .messaging import MessagingToolsMixin
 from .methods import MethodsToolsMixin
@@ -48,6 +49,7 @@ class OdooToolHandler(
     IntrospectionToolsMixin,
     CrudToolsMixin,
     BulkToolsMixin,
+    ImportToolsMixin,
     BinaryToolsMixin,
     FileToolsMixin,
     ReportToolsMixin,

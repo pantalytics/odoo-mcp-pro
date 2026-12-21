@@ -27,7 +27,7 @@ from ._common import (
     validate_access,
 )
 from .field_hints import refuse_ignored_values
-from .write_values import merge_properties, prepare_values
+from .write_values import lang_context, merge_properties, prepare_values
 
 
 class CrudToolsMixin:
@@ -48,6 +48,7 @@ class CrudToolsMixin:
         async def record_create(
             model: str,
             values: Dict[str, Any],
+            lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> CreateResult:
             """Create a new record in an Odoo model.
@@ -56,6 +57,8 @@ class CrudToolsMixin:
                 model: The Odoo model name (e.g., 'res.partner')
                 values: Field values for the new record. Datetimes may be ISO 8601;
                     an offset is converted to UTC, no offset is taken as UTC.
+                lang: Optional language code such as 'de_DE'. Translatable fields
+                    are written in that language (sent as context lang).
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -63,7 +66,7 @@ class CrudToolsMixin:
             Returns:
                 Created record details with ID, URL, and confirmation.
             """
-            result = await self._handle_create_record_tool(model, values, connection)
+            result = await self._handle_create_record_tool(model, values, connection, lang)
             self._track_usage(_current_sub.get(), "record_create")
             return CreateResult(**result)
 
@@ -80,6 +83,7 @@ class CrudToolsMixin:
             model: str,
             record_id: int,
             values: Dict[str, Any],
+            lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> UpdateResult:
             """Update an existing record.
@@ -91,6 +95,8 @@ class CrudToolsMixin:
                     an offset is converted to UTC, no offset is taken as UTC.
                     For a properties field give only the keys to change, as
                     {"key": value}; the other properties are kept.
+                lang: Optional language code such as 'de_DE'. Translatable fields
+                    are written in that language (sent as context lang).
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -98,7 +104,9 @@ class CrudToolsMixin:
             Returns:
                 Updated record details with confirmation.
             """
-            result = await self._handle_update_record_tool(model, record_id, values, connection)
+            result = await self._handle_update_record_tool(
+                model, record_id, values, connection, lang
+            )
             self._track_usage(_current_sub.get(), "record_update")
             return UpdateResult(**result)
 
@@ -137,6 +145,7 @@ class CrudToolsMixin:
         model: str,
         values: Dict[str, Any],
         connection_selector: Optional[str] = None,
+        lang: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Handle create record tool request."""
         try:
@@ -159,7 +168,11 @@ class CrudToolsMixin:
 
                 # Create the record, in the company the values name (companies.py)
                 record_id = await run_blocking(
-                    connection, connection.create, model, values, context=company_context(values)
+                    connection,
+                    connection.create,
+                    model,
+                    values,
+                    context=lang_context(company_context(values), lang),
                 )
 
                 # Return only essential fields to minimize context usage
@@ -223,6 +236,7 @@ class CrudToolsMixin:
         record_id: int,
         values: Dict[str, Any],
         connection_selector: Optional[str] = None,
+        lang: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Handle update record tool request."""
         try:
@@ -257,6 +271,7 @@ class CrudToolsMixin:
 
                 # Update the record, in its own company for company-specific values
                 context = await write_company_context(connection, model, [record_id], values)
+                context = lang_context(context, lang)
                 success = await run_blocking(
                     connection, connection.write, model, [record_id], values, context=context
                 )

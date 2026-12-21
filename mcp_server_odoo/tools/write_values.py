@@ -93,6 +93,15 @@ async def prepare_values(connection: Any, model: str, vals_list: List[dict]) -> 
     return [normalize_temporal(fields, v) if isinstance(v, dict) else v for v in vals_list]
 
 
+def lang_context(context: Optional[Dict[str, Any]], lang: Optional[str]) -> Optional[dict]:
+    """`context` with `lang` set, so translatable fields are written in that language."""
+    if lang is None:
+        return context
+    if not isinstance(lang, str) or not lang.strip():
+        raise ValidationError("lang must be a language code such as 'de_DE'")
+    return {**(context or {}), "lang": lang.strip()}
+
+
 def _given_properties(value: Any) -> Optional[Dict[str, Any]]:
     """{property name: new value} for a partial write, or None to send `value` as it is.
 
