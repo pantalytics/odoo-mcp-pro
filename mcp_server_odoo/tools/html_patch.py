@@ -5,8 +5,10 @@
 A larger edit to a Knowledge article or a task description meant rewriting
 the whole field through the model: slow, costly in tokens, and an edit made
 meanwhile was lost. Here the server reads the field, patches it
-(html_sections.py) and writes it back, and refuses when the record was
-written in between.
+(html_sections.py) and writes it back within a moment. It checks the
+record's write_date before writing and its write_uid after, which narrows
+the window for a lost edit but does not close it: Odoo offers no atomic
+compare-and-write over RPC.
 """
 
 from __future__ import annotations
@@ -77,7 +79,8 @@ class HtmlPatchToolsMixin:
               the next heading of the same or a higher level, by `html`. The
               heading stays. Refused when no heading or several match.
 
-            Nothing is written when the record changed while patching.
+            The record is checked just before and after the write, so an
+            edit made at the same moment is reported, not prevented.
             To rewrite the whole field, use record_update.
 
             Args:
@@ -169,6 +172,7 @@ class HtmlPatchToolsMixin:
                         "Call html_field_patch again."
                     )
             await run_blocking(connection, connection.write, model, [record_id], {field: new})
+            warning = await self._overwrite_warning(connection, model, record_id, info)
 
             base_url = (
                 getattr(connection, "_base_url", None)
@@ -183,7 +187,9 @@ class HtmlPatchToolsMixin:
                 "length_before": len(current),
                 "length_after": len(new),
                 "url": f"{base_url}/web#id={record_id}&model={model}&view_type=form",
-                "message": f"{summary} {field} went from {len(current)} to {len(new)} characters.",
+                "message": (
+                    f"{summary} {field} went from {len(current)} to {len(new)} characters.{warning}"
+                ),
             }
         except ValidationError:
             raise
@@ -196,3 +202,26 @@ class HtmlPatchToolsMixin:
             raise ValidationError(
                 f"Failed to patch the field: {ErrorSanitizer.sanitize_message(str(e))}"
             ) from e
+
+    async def _overwrite_warning(
+        self, connection: Any, model: str, record_id: int, info: Dict[str, Any]
+    ) -> str:
+        """A sentence when someone else wrote the record right after us, else ""."""
+        uid = getattr(connection, "uid", None)
+        if "write_uid" not in info or not isinstance(uid, int) or isinstance(uid, bool):
+            return ""
+        try:
+            rows = await run_blocking(
+                connection, connection.read, model, [record_id], ["write_uid"]
+            )
+        except Exception as e:  # the write is done; the check is extra
+            logger.debug("html_field_patch: no write_uid read back: %s", e)
+            return ""
+        last = rows[0].get("write_uid") if rows else None
+        last_id = last[0] if isinstance(last, (list, tuple)) and last else last
+        if isinstance(last_id, int) and last_id != uid:
+            return (
+                " Another user wrote this record at the same moment; their change may "
+                "have been overwritten, or ours. Read the field to check."
+            )
+        return ""

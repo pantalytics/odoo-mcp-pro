@@ -141,3 +141,29 @@ def test_replace_text_deletes_with_an_empty_replacement():
     assert replace_text("<p>a</p><p>b</p>", "<p>b</p>", "") == "<p>a</p>"
     with pytest.raises(ValidationError, match="does not occur"):
         replace_text("<p>a</p>", "zzz", "")
+
+
+def test_heading_text_breaks_at_br_and_ignores_zero_width():
+    html = "<h2>Plan<br>2027</h2><p>a</p><h2>\ufeffA</h2><p>b</p>"
+    assert headings(html) == [(2, "Plan 2027"), (2, "A")]
+    new, _, _ = replace_section(html, "plan 2027", "<p>z</p>")
+    assert new.startswith("<h2>Plan<br>2027</h2><p>z</p><h2>")
+    new, _, _ = replace_section(html, "A", "<p>y</p>")
+    assert new.endswith("<h2>\ufeffA</h2><p>y</p>")
+
+
+@pytest.mark.asyncio
+async def test_another_writer_right_after_us_is_reported():
+    conn = _conn()
+    conn.uid = 2
+    conn.fields_get.return_value = {**FIELDS, "write_uid": {"type": "many2one"}}
+    conn.read.side_effect = [
+        [{"id": 4, "body": ARTICLE, "write_date": "t"}],
+        [{"id": 4, "write_date": "t"}],
+        [{"id": 4, "write_uid": [7, "Someone"]}],
+    ]
+    result = await _handler(conn)._handle_html_patch_tool(
+        "knowledge.article", 4, "body", "append", "<p>x</p>"
+    )
+    assert "may have been overwritten" in result["message"]
+    conn.write.assert_called_once()

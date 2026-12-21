@@ -37,8 +37,13 @@ _VOID = {
 }
 
 
+_ZERO_WIDTH = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff"))
+_BREAKS = {"br", "p", "div", "li", "ul", "ol", "table", "tr", "td", "th", "blockquote", "hr"}
+"""Tags that separate words inside a heading: <h2>Plan<br>2027</h2> is "Plan 2027"."""
+
+
 def _norm(text: str) -> str:
-    return " ".join(text.split()).casefold()
+    return " ".join(text.translate(_ZERO_WIDTH).split()).casefold()
 
 
 class _Heading:
@@ -84,6 +89,8 @@ class _Outline(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         start = self._offset()
+        if self._open is not None and tag in _BREAKS:
+            self._open.text.append(" ")
         match = _HEADING.match(tag)
         if match and self._open is None:
             level = int(match.group(1))
@@ -97,6 +104,8 @@ class _Outline(HTMLParser):
     def handle_endtag(self, tag):
         if tag not in self.stack:
             return
+        if self._open is not None and tag in _BREAKS:
+            self._open.text.append(" ")
         start = self._offset()
         end = self.html.find(">", start) + 1 or len(self.html)
         while self.stack:
@@ -137,7 +146,10 @@ def replace_text(current: str, find: str, html: str) -> str:
 
 def headings(current: str) -> List[Tuple[int, str]]:
     """(level, text) of every heading, for a refusal that lists them."""
-    return [(h.level, " ".join("".join(h.text).split())) for h in _Outline(current).headings]
+    return [
+        (h.level, " ".join("".join(h.text).translate(_ZERO_WIDTH).split()))
+        for h in _Outline(current).headings
+    ]
 
 
 def replace_section(current: str, heading: str, html: str) -> Tuple[str, int, int]:
