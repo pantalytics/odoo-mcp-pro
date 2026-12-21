@@ -6,7 +6,8 @@ name: GitHub release
 #
 # A tag or release created with GITHUB_TOKEN does not trigger other workflows,
 # so the MCP Registry publish is started here by workflow_dispatch (which is
-# allowed), and publish.yml (PyPI) stays manual.
+# allowed). This package is not on PyPI: the name mcp-server-odoo there is
+# the upstream author's.
 
 on:
   push:

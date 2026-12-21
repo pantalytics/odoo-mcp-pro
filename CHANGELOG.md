@@ -11,6 +11,15 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.12.1] - 2026-12-21
+
+### Changed
+- `odoo-open-file-upload` comes from PyPI (`>=0.1,<0.2`) instead of a git commit.
+
+### Removed
+- `publish.yml`: this package is not on PyPI; the name `mcp-server-odoo`
+  there belongs to the upstream author.
+
 ## [4.12.0] - 2026-12-21
 
 ### Changed
