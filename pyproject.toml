@@ -36,6 +36,10 @@ dependencies = [
     "python-dotenv>=1.2.4",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.14.1",
+    # Large uploads (ADR 0005): SigV4, the bucket client, upload tokens, the
+    # upload page's signer, ranged zip reads and the vendored Uppy drop zone.
+    # Shared with odoo-open-migrate; MIT.
+    "odoo-open-file-upload @ git+https://github.com/pantalytics/odoo-open-file-upload.git@claude/zip-and-spike",
 ]
 
 [project.urls]
@@ -63,6 +67,10 @@ dev = [
 
 [project.scripts]
 mcp-server-odoo = "mcp_server_odoo.__main__:main"
+
+[tool.hatch.metadata]
+# odoo-open-file-upload is pinned by git ref until it has a release on PyPI.
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["mcp_server_odoo"]

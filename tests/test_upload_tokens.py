@@ -1,6 +1,14 @@
-"""Upload tokens carry the state (ADR 0005, decision 5); the caps count signed bytes."""
+"""What the upload tokens carry (ADR 0005, decision 5), and the caps on signed bytes.
 
-import pytest
+The token itself is odoo-open-file-upload's (tested there); here: the
+secret it is signed with, how this package's keys look, and that the access
+log redacts a whole token.
+"""
+
+import hashlib
+import hmac
+
+from odoo_open_file_upload import issue
 
 from mcp_server_odoo.upload_tokens import (
     SignedBytes,
@@ -8,56 +16,40 @@ from mcp_server_odoo.upload_tokens import (
     file_key,
     owner_id,
     parse_file_key,
-    safe_file_name,
-    seal,
     token_secret,
-    unseal,
     used_marker,
 )
-from mcp_server_odoo.uploads import UploadRefused
 
 SECRET = token_secret("bucket-secret")
 
 
-def test_a_sealed_token_opens_with_the_same_secret_only():
-    token = seal(SECRET, {"k": "b", "o": "x", "b": "y", "e": 2000})
-    assert unseal(SECRET, token, "b", 1000)["o"] == "x"
-    with pytest.raises(UploadRefused):
-        unseal(token_secret("another"), token, "b", 1000)
+def test_the_secret_is_derived_from_the_bucket_key_under_its_label():
+    label = b"odoo-mcp-pro upload tokens v1"
+    assert SECRET == hmac.new(b"bucket-secret", label, hashlib.sha256).digest()
+    assert token_secret("another") != SECRET
 
 
-def test_the_token_is_one_url_safe_word_the_access_log_redacts_whole():
+def test_the_access_log_redacts_the_whole_token():
     from mcp_server_odoo.downloads import _TOKEN_IN_PATH
 
-    token = seal(SECRET, {"k": "b", "o": "x" * 24, "b": "y" * 24, "e": 2_000_000_000})
-    assert _TOKEN_IN_PATH.sub(r"\1<t>", f"GET /uploads/{token}/s3/put") == "GET /uploads/<t>/s3/put"
+    prefix = batch_prefix(owner_id("alice"), "b" * 24)
+    token = issue(SECRET, owner="x", prefix=prefix, max_total_bytes=1, ttl=60, extra={"k": "b"})
+    assert "." in token
+    line = f"GET /uploads/{token}/s3/put HTTP/1.1"
+    assert _TOKEN_IN_PATH.sub(r"\1<t>", line) == "GET /uploads/<t>/s3/put HTTP/1.1"
+    assert _TOKEN_IN_PATH.sub(r"\1<t>", f"/uploads/{token}") == "/uploads/<t>"
 
 
-@pytest.mark.parametrize("now,kind", [(2000, "b"), (3000, "b"), (1000, "s")])
-def test_expired_or_other_kind_is_refused(now, kind):
-    token = seal(SECRET, {"k": "b", "o": "x", "b": "y", "e": 2000})
-    with pytest.raises(UploadRefused, match="expired"):
-        unseal(SECRET, token, kind, now)
-
-
-def test_a_tampered_token_is_refused():
-    token = seal(SECRET, {"k": "b", "o": "x", "b": "y", "e": 2000})
-    flipped = token[:10] + ("A" if token[10] != "A" else "B") + token[11:]
-    for bad in (flipped, token[:-2], "short", "x" * 50, token + "!"):
-        with pytest.raises(UploadRefused):
-            unseal(SECRET, bad, "b", 1000)
-
-
-def test_keys_carry_the_size_and_only_a_file_name():
-    prefix = batch_prefix({"o": owner_id("alice"), "b": "batch1"})
+def test_keys_carry_only_a_file_name_and_never_the_subject():
+    prefix = batch_prefix(owner_id("alice"), "batch1")
     assert prefix.startswith("uploads/") and "alice" not in prefix
-    key = file_key(prefix, "ref-1", 1234, "../photos/../a.jpg")
-    assert parse_file_key(prefix, key) == (1234, "a.jpg")
+    key = file_key(prefix, "ref-1", "../photos/../a.jpg")
+    fid, name = parse_file_key(prefix, key)
+    assert name == "a.jpg" and len(fid) == 16
     assert parse_file_key("uploads/other/", key) is None
     assert parse_file_key(prefix, used_marker(prefix, "a.zip/x.jpg")) is None
-    assert file_key(prefix, "ref-1", 1, "a") == file_key(prefix, "ref-1", 1, "a")
-    assert safe_file_name("C:\\tmp\\.hidden\x00.pdf") == "hidden.pdf"
-    assert safe_file_name("") == "file"
+    assert file_key(prefix, "ref-1", "a") == file_key(prefix, "ref-1", "a")
+    assert parse_file_key(prefix, file_key(prefix, "r", "C:\\tmp\\x\x00.pdf"))[1] == "x.pdf"
 
 
 def _ledger(clock=lambda: 0):

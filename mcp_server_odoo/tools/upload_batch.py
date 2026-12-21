@@ -16,10 +16,10 @@ import inspect
 from typing import Annotated, Any, Dict, Tuple
 
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from odoo_open_file_upload import BucketError
 from pydantic import WithJsonSchema
 
 from ..error_handling import ValidationError
-from ..object_storage import ObjectStorageError
 from ..uploads import UploadRefused
 from ._common import _current_sub
 
@@ -98,7 +98,7 @@ class UploadBatchToolsMixin:
             return await store.batch_read(batch, sub, name)
         except UploadRefused as e:
             raise ValidationError(str(e)) from e
-        except ObjectStorageError as e:
+        except BucketError as e:
             raise ValidationError(f"The upload storage did not answer: {e}") from e
 
     async def _consume_batch_file(self, sub: str, batch_file: Any, file: Any) -> None:
@@ -147,7 +147,7 @@ class UploadBatchToolsMixin:
                 files = await store.batch_files(batch, sub)
             except UploadRefused as e:
                 raise ValidationError(str(e)) from e
-            except ObjectStorageError as e:
+            except BucketError as e:
                 raise ValidationError(f"The upload storage did not answer: {e}") from e
             page = files[offset : offset + limit]
             usable = [f for f in files if f.members is None and not f.used and not f.problem]

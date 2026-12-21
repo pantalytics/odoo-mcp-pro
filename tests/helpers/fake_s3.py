@@ -1,27 +1,37 @@
-"""A bucket in a dict, behind httpx.MockTransport, that checks every signature.
+"""A bucket in a dict that checks every signature, for the shared library's ``Bucket``.
 
 Enough S3 for the upload store: objects (PUT, GET with Range, HEAD, DELETE),
 ListObjectsV2 with paging, and multipart (create, part, list parts,
 complete, abort). Each request's SigV4 signature is recomputed from what
-arrived, query-string or header, and a wrong or expired one is a 403 like
-S3's. It uses the package's own canonicalization, so it proves the URL a
-presign produces survives the trip and the signed headers are sent; the
-canonicalization itself is pinned by AWS's vectors in test_s3_sign.py.
+arrived, query-string or header, with ``odoo_open_file_upload.sigv4``, and a
+wrong or expired one is a 403 like S3's. That proves a presigned URL survives
+the trip and its signed headers (a PUT's ``content-length``) are sent; the
+canonicalization itself is pinned by AWS's vectors in the library's tests.
+
+Two ways in: ``fake.bucket()`` is a ``Bucket`` whose server-side requests
+land here (a urllib handler), and ``fake.send`` / ``fake.transport`` are what
+a browser does with a presigned URL.
 """
 
 from __future__ import annotations
 
 import calendar
+import datetime as dt
 import hashlib
+import io
 import re
 import time
+import urllib.error
+import urllib.request
+import urllib.response
 import xml.etree.ElementTree as ET
+from email.message import Message
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import parse_qsl, unquote, urlsplit
 
 import httpx
+from odoo_open_file_upload import Bucket, sigv4
 
-from mcp_server_odoo import s3_sign
 from mcp_server_odoo.s3_sign import S3Settings
 
 SETTINGS = S3Settings(
@@ -37,9 +47,41 @@ def _parse_stamp(stamp: str) -> float:
     return calendar.timegm(time.strptime(stamp, "%Y%m%dT%H%M%SZ"))
 
 
+class _Handler(urllib.request.BaseHandler):
+    """Hands every urllib request to the fake instead of the network."""
+
+    handler_order = 100
+
+    def __init__(self, fake: "FakeS3"):
+        self.fake = fake
+
+    def _open(self, req: urllib.request.Request):
+        headers = dict(req.header_items())
+        request = httpx.Request(req.get_method(), req.full_url, headers=headers, content=req.data)
+        resp = self.fake.handle(request)
+        msg = Message()
+        for k, v in resp.headers.items():
+            msg[k] = v
+        if "content-length" not in resp.headers:
+            msg["content-length"] = str(len(resp.content))
+        out = urllib.response.addinfourl(
+            io.BytesIO(resp.content), msg, req.full_url, resp.status_code
+        )
+        out.msg = "OK"
+        if resp.status_code >= 300:
+            raise urllib.error.HTTPError(
+                req.full_url, resp.status_code, "", msg, io.BytesIO(resp.content)
+            )
+        return out
+
+    http_open = _open
+    https_open = _open
+
+
 class FakeS3:
     def __init__(self, settings: S3Settings = SETTINGS, *, page_size: int = 1000, clock=time.time):
         self.settings = settings
+        self.creds = sigv4.Credentials(settings.access_key, settings.secret_key, settings.region)
         self.objects: Dict[str, bytes] = {}
         self.uploads: Dict[str, Tuple[str, Dict[int, bytes]]] = {}
         self.page_size = page_size
@@ -47,37 +89,56 @@ class FakeS3:
         self.requests: List[Tuple[str, str, Optional[str], Optional[str]]] = []
         self.transport = httpx.MockTransport(self.handle)
 
+    def bucket(self) -> Bucket:
+        """The store's ``Bucket``, its requests answered here."""
+        bucket = self.settings.open_bucket()
+        bucket._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}), _Handler(self)
+        )
+        return bucket
+
     # --- signatures --------------------------------------------------------
 
     def _verify(self, request: httpx.Request, pairs: List[Tuple[str, str]], key: str) -> bool:
         params = dict(pairs)
+        url = urlsplit(str(request.url))
+        base = f"{url.scheme}://{url.netloc}{url.path}"
         if "X-Amz-Signature" in params:
-            signed = params["X-Amz-SignedHeaders"].split(";")
             stamp = params["X-Amz-Date"]
             if _parse_stamp(stamp) + int(params["X-Amz-Expires"]) < self.clock():
                 return False
-            query = [(k, v) for k, v in pairs if k != "X-Amz-Signature"]
-            payload = s3_sign.UNSIGNED_PAYLOAD
-            given = params["X-Amz-Signature"]
-        else:
-            auth = request.headers.get("authorization", "")
-            m = re.match(r".*SignedHeaders=([^,]+), Signature=([0-9a-f]+)$", auth)
-            if not m:
-                return False
-            signed, given = m.group(1).split(";"), m.group(2)
-            stamp = request.headers["x-amz-date"]
-            query = pairs
-            payload = request.headers["x-amz-content-sha256"]
-            if payload != hashlib.sha256(request.content).hexdigest():
-                return False
-        headers = [(h, request.headers.get(h, "")) for h in signed]
-        creq = s3_sign.canonical_request(request.method, "/" + key, query, headers, payload)
-        scope = s3_sign.scope(stamp[:8], self.settings.region, "s3")
-        sts = s3_sign.string_to_sign(stamp, scope, creq)
-        want = s3_sign.signature(
-            self.settings.secret_key, stamp[:8], self.settings.region, "s3", sts
+            signed = [h for h in params["X-Amz-SignedHeaders"].split(";") if h != "host"]
+            query = {k: v for k, v in pairs if not k.startswith("X-Amz-")}
+            again = sigv4.presign(
+                self.creds,
+                request.method,
+                base,
+                expires=int(params["X-Amz-Expires"]),
+                query=query,
+                headers={h: request.headers.get(h, "") for h in signed},
+                now=dt.datetime.fromtimestamp(_parse_stamp(stamp), dt.timezone.utc),
+            )
+            return (
+                dict(parse_qsl(urlsplit(again).query))["X-Amz-Signature"]
+                == params["X-Amz-Signature"]
+            )
+        auth = request.headers.get("authorization", "")
+        m = re.match(r".*SignedHeaders=([^,]+), Signature=([0-9a-f]+)$", auth)
+        if not m:
+            return False
+        payload = request.headers.get("x-amz-content-sha256", "")
+        if payload != hashlib.sha256(request.content).hexdigest():
+            return False
+        signed = [h for h in m.group(1).split(";") if h != "host"]
+        again = sigv4.sign_headers(
+            self.creds,
+            request.method,
+            base,
+            query=dict(pairs),
+            headers={h: request.headers.get(h, "") for h in signed},
+            payload_sha256=payload,
         )
-        return given == want
+        return again["authorization"] == auth
 
     # --- requests ----------------------------------------------------------
 
@@ -128,7 +189,8 @@ class FakeS3:
         if request.method == "GET" and "uploadId" in q:
             _, parts = self.uploads[q["uploadId"]]
             xml = "".join(
-                f"<Part><PartNumber>{n}</PartNumber><ETag>e{n}</ETag></Part>" for n in sorted(parts)
+                f"<Part><PartNumber>{n}</PartNumber><ETag>e{n}</ETag><Size>{len(parts[n])}</Size></Part>"
+                for n in sorted(parts)
             )
             return httpx.Response(200, content=f"<ListPartsResult>{xml}</ListPartsResult>".encode())
         data = self.objects.get(key)

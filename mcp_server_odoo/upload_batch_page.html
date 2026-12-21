@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Send files to Odoo</title>
-<link rel="stylesheet" href="{{BASE}}/assets/uppy.min.css">
+<link rel="stylesheet" href="{{BASE}}/assets/vendor/uppy/uppy.min.css">
+<link rel="stylesheet" href="{{BASE}}/assets/upload.css">
 <style>
   :root { color-scheme: light dark; --fg: #111827; --muted: #6b7280; --line: #d1d5db; --accent: #4f46e5; --bg: #ffffff; --ok: #047857; --bad: #b91c1c; }
   @media (prefers-color-scheme: dark) { :root { --fg: #f3f4f6; --muted: #9ca3af; --line: #374151; --accent: #9b99ff; --bg: #001d21; --ok: #34d399; --bad: #f87171; } }
@@ -18,6 +19,7 @@
   .ok { color: var(--ok); } .bad { color: var(--bad); }
   .uppy-Dashboard-inner { border-radius: 12px !important; }
   [hidden] { display: none !important; }
+  main { --file-upload-accent: var(--accent); --file-upload-accent-hover: var(--accent); --file-upload-danger: var(--bad); --file-upload-bg: var(--bg); --file-upload-border: var(--line); --file-upload-font: inherit; }
 </style>
 </head>
 <body>
@@ -33,82 +35,52 @@
     <p>{{GONE}} Ask your AI assistant for a new one.</p>
   </section>
 </main>
-<script src="{{BASE}}/assets/uppy.min.js"></script>
+<script src="{{BASE}}/assets/vendor/uppy/uppy.min.js"></script>
+<script src="{{BASE}}/assets/upload.js"></script>
 <script>
 (function () {
   var main = document.querySelector("main");
-  if (main.dataset.state !== "open" || !window.Uppy) {
+  if (main.dataset.state !== "open" || !window.Uppy || !window.FileUpload) {
     document.getElementById("open").hidden = true;
     document.getElementById("gone").hidden = false;
     return;
   }
-  var base = main.dataset.base;
   var maxBatch = parseInt(main.dataset.maxBatch, 10);
   var maxFile = parseInt(main.dataset.maxFile, 10);
-  var part = parseInt(main.dataset.part, 10);
   var status = document.getElementById("status");
   var mb = function (n) { return Math.round(n / 1048576) + " MB"; };
-  var sizes = {};
-  var count = 0;
-  var run = Math.random().toString(36).slice(2, 10);
+  var uppy = null;
 
   function say(text, cls) { status.textContent = text; status.className = cls || ""; }
   function isZip(file) { return /\.zip$/i.test(file.name || ""); }
+  var gone = "This upload link has expired. Ask your AI assistant for a new one.";
 
-  // Which of our routes signs which S3 request Uppy is about to make.
-  function route(req) {
-    if (req.method === "PUT") return req.uploadId ? "part" : "put";
-    if (req.method === "POST") return req.uploadId ? "complete" : "create";
-    if (req.method === "GET") return "parts";
-    return req.uploadId ? "abort" : "delete";
-  }
-
-  var uppy = new Uppy.Uppy({
-    autoProceed: false,
-    restrictions: { maxTotalFileSize: maxBatch, maxNumberOfFiles: parseInt(main.dataset.maxFiles, 10), minFileSize: 1 },
-    onBeforeFileAdded: function (file) {
-      if (file.size > maxFile && !isZip(file)) {
-        uppy.info(file.name + " is over " + mb(maxFile) + ". Only a zip may be larger.", "error", 6000);
-        return false;
-      }
-      return true;
-    }
-  });
-  uppy.use(Uppy.Dashboard, {
-    inline: true,
-    target: "#drop",
-    width: "100%",
+  // The drop zone, its signing calls and the bucket requests are the shared
+  // odoo-open-file-upload library's (upload.js); this page sets the limits
+  // and says things in its own words.
+  uppy = FileUpload.mount("#drop", {
+    endpoint: main.dataset.base + "/s3",
+    multipartFrom: parseInt(main.dataset.part, 10),
+    note: "Up to " + mb(maxBatch) + " in all. One file goes up to " + mb(maxFile) + "; a zip may be larger.",
     height: 380,
-    theme: "auto",
-    proudlyDisplayPoweredByUppy: false,
-    disableThumbnailGenerator: true,
-    note: "Up to " + mb(maxBatch) + " in all. One file goes up to " + mb(maxFile) + "; a zip may be larger."
-  });
-  uppy.use(Uppy.AwsS3, {
-    limit: 4,
-    shouldUseMultipart: function (file) { return file.size > part; },
-    getChunkSize: function () { return part; },
-    generateObjectKey: function (file) {
-      count += 1;
-      var key = run + "-" + count + "/" + file.name;
-      sizes[key] = { size: file.size, name: file.name };
-      return key;
+    dashboard: { theme: "auto", disableThumbnailGenerator: true },
+    messages: {
+      too_large: "That file is over " + mb(maxFile) + ". Only a zip may be larger, up to " + mb(maxBatch) + ".",
+      over_budget: "This upload is full, or too many files are waiting. Let your assistant use them first.",
+      expired: gone, malformed: gone, bad_signature: gone,
+      unreachable: "The upload storage is not answering; try again.",
+      bad_response: "The upload storage is not answering; try again."
     },
-    signRequest: function (req) {
-      var body = { key: req.key, uploadId: req.uploadId, partNumber: req.partNumber };
-      var known = sizes[req.key];
-      if (known) { body.size = known.size; body.name = known.name; }
-      return fetch(base + "/s3/" + route(req), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "omit",
-        body: JSON.stringify(body)
-      }).then(function (r) {
-        return r.json().then(function (data) {
-          if (!r.ok) throw new Error(data.error || "The upload did not work. Try again.");
-          return data;
-        });
-      });
+    uppy: {
+      autoProceed: false,
+      restrictions: { maxTotalFileSize: maxBatch, maxNumberOfFiles: parseInt(main.dataset.maxFiles, 10), minFileSize: 1 },
+      onBeforeFileAdded: function (file) {
+        if (file.size > maxFile && !isZip(file)) {
+          uppy.info(file.name + " is over " + mb(maxFile) + ". Only a zip may be larger.", "error", 6000);
+          return false;
+        }
+        return true;
+      }
     }
   });
   uppy.on("upload", function () { say("Sending..."); });

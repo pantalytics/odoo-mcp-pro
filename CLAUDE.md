@@ -82,6 +82,7 @@ coordination with the admin repo):
   uploads exist where they do not. With a bucket, build the store with
   `upload_s3.upload_store(public_url, config.load_upload_s3_settings())`; the
   same `upload_route(store)` then serves the Uppy page and its signing calls
+  (one `Route`, on purpose: admin inserts what it returns)
 - `transport_owner` — both connection classes answer it with themselves; a
   wrapper that is new per call (admin's tracking proxy) forwards it to the
   wrapped connection, so `tools._common.run_blocking` serializes on one lock
@@ -141,7 +142,7 @@ collection time).
 | `schemas.py` | Pydantic result models |
 | `downloads.py` | Files extension: the in-memory download store behind `file_get` and its `/downloads/{token}` route |
 | `uploads.py` | Files extension, upload half: request states and bytes behind `file_upload`, `PUT /uploads/{token}` |
-| `upload_s3.py` | ADR 0005: uploads into an S3 bucket, batches; `s3_sign.py` (SigV4), `object_storage.py` (server-side calls, ranged zip reads), `upload_tokens.py` (signed state, caps), `upload_batch_files.py`, `upload_s3_routes.py` + `upload_batch_page.html` (Uppy, vendored in `static/uppy/`) |
+| `upload_s3.py` | ADR 0005: uploads into an S3 bucket, batches, `BatchSigner` (the library's signer plus our caps). The generic half is the `odoo-open-file-upload` library (MIT, shared with odoo-open-migrate): SigV4, `Bucket`, tokens, `Signer`, `zip_ranged`, the drop zone with vendored Uppy, the real-bucket spike. Here: `s3_sign.py` (`S3Settings` only), `upload_tokens.py` (token secret, keys, `SignedBytes`), `upload_batch_files.py`, `upload_s3_routes.py` + `upload_batch_page.html` (the page's text and look; its scripts are the library's `web/`) |
 | `odoo_json2_connection.py` | JSON/2 client (httpx, Odoo 19+); ORM mixin in `odoo_json2_orm.py` |
 | `odoo_connection/` | XML-RPC client (stdlib, Odoo 14-18): core, auth, orm |
 | `connection_protocol.py` | Protocol class for connection interface |

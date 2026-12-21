@@ -16,7 +16,6 @@ from mcp.client import Client
 
 from mcp_server_odoo.access_control import AccessController
 from mcp_server_odoo.config import OdooConfig
-from mcp_server_odoo.object_storage import S3Client
 from mcp_server_odoo.server import create_fastmcp_app
 from mcp_server_odoo.tools import register_tools
 from mcp_server_odoo.upload_s3 import S3UploadStore
@@ -44,18 +43,15 @@ def _setup(bucket=True):
     handler = register_tools(app, conn, Mock(spec=AccessController), config)
     fake = FakeS3()
     if bucket:
-        handler.uploads = S3UploadStore(
-            "https://mcp.example.com", SETTINGS, client=S3Client(SETTINGS, transport=fake.transport)
-        )
+        handler.uploads = S3UploadStore("https://mcp.example.com", SETTINGS, bucket=fake.bucket())
     else:
         handler.uploads = UploadStore("https://mcp.example.com")
     return app, handler, conn, fake
 
 
 def _drop(store, fake, batch, name, data):
-    payload = store.page_payload(batch)
-    store.seed(payload)
-    signed = store.sign(payload, "put", {"key": f"r/{name}", "name": name, "size": len(data)})
+    status, signed = store.signer.handle("put", batch, {"name": name, "size": len(data)})
+    assert status == 200, signed
     assert fake.send("PUT", signed["url"], data).status_code == 200
 
 
