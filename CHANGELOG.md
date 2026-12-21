@@ -11,6 +11,9 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Added
+- This repository is now a Claude plugin and a plugin marketplace (`.claude-plugin/`): the hosted connector plus the skills in `skills/`. Add the marketplace `pantalytics/odoo-mcp-pro` in Claude and install `mcp-pro`. The plugin's version follows the package's, checked in `tests/test_version_consistency.py`.
+
 ## [4.12.2] - 2026-12-21
 
 ### Security

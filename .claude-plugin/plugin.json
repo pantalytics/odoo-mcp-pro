@@ -1,0 +1,27 @@
+{
+  "name": "mcp-pro",
+  "version": "4.12.2",
+  "description": "Work in your Odoo from Claude: search, create and update records, invoices, CRM, stock and projects, plus skills for imports, reporting and setting Odoo up. Connects to your own Odoo through Pantalytics.",
+  "author": {
+    "name": "Pantalytics",
+    "url": "https://pantalytics.com"
+  },
+  "homepage": "https://pantalytics.com/en/apps/odoo-mcp-server",
+  "repository": "https://github.com/pantalytics/odoo-mcp-pro",
+  "license": "Elastic-2.0",
+  "keywords": [
+    "odoo",
+    "erp",
+    "crm",
+    "invoicing",
+    "inventory",
+    "accounting",
+    "mcp"
+  ],
+  "mcpServers": {
+    "mcp-pro": {
+      "type": "http",
+      "url": "https://mcp.pantalytics.com/mcp"
+    }
+  }
+}
