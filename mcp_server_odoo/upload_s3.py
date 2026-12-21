@@ -43,6 +43,7 @@ from odoo_open_file_upload import (
     issue,
     verify,
 )
+from odoo_open_file_upload.bucket import PRIVATE
 
 from .downloads import sha256_digest
 from .s3_sign import S3Settings
@@ -235,7 +236,12 @@ class S3UploadStore:
                 {
                     "fileId": file_id,
                     "url": url,
-                    "headers": {"Content-Type": f.get("mimeType") or "application/octet-stream"},
+                    # x-amz-acl is signed into the URL: without it the bucket
+                    # refuses the PUT. Content-Type is not signed, only sent.
+                    "headers": {
+                        "Content-Type": f.get("mimeType") or "application/octet-stream",
+                        **PRIVATE,
+                    },
                     "credentials": "omit",
                 }
             )
