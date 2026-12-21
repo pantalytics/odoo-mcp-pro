@@ -27,8 +27,8 @@ from ._common import (
 )
 from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
-from .write_values import lang_context, merge_properties, prepare_values
 from .write_changes import changes_since, snapshot
+from .write_values import lang_context, merge_properties, prepare_values
 
 
 class BulkToolsMixin:
