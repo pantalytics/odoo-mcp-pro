@@ -22,7 +22,11 @@ import boto3
 import httpx
 from botocore.config import Config
 
-ORIGIN = "https://mcp.pantalytics.com"
+# The origin the upload page is served from: the bucket's CORS rule allows it
+# alone. One bucket per environment, so one origin per bucket.
+ORIGIN = os.environ.get("S3_ORIGIN", "").strip() or sys.exit(
+    "Set S3_ORIGIN, e.g. https://mcp.pantalytics.com."
+)
 PART = 5 * 1024 * 1024  # S3's smallest part, the last excepted
 
 

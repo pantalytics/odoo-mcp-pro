@@ -9,7 +9,8 @@ on the first claim that fails. Imported by nothing.
 ```bash
 pip install boto3 httpx
 S3_ENDPOINT=https://fsn1.your-objectstorage.com S3_REGION=fsn1 \
-S3_BUCKET=<bucket> S3_ACCESS_KEY=<key> S3_SECRET_KEY=<secret> \
+S3_BUCKET=<bucket> S3_ORIGIN=https://mcp.pantalytics.com \
+S3_ACCESS_KEY=<key> S3_SECRET_KEY=<secret> \
 python scripts/spikes/object_storage_uploads/spike.py
 ```
 
