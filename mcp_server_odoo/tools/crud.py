@@ -26,7 +26,10 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
+from .write_changes import changes_since, snapshot
+from .write_values import lang_context, merge_properties, prepare_values
 
 
 class CrudToolsMixin:
@@ -47,13 +50,17 @@ class CrudToolsMixin:
         async def record_create(
             model: str,
             values: Dict[str, Any],
+            lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> CreateResult:
             """Create a new record in an Odoo model.
 
             Args:
                 model: The Odoo model name (e.g., 'res.partner')
-                values: Field values for the new record
+                values: Field values for the new record. Datetimes may be ISO 8601;
+                    an offset is converted to UTC, no offset is taken as UTC.
+                lang: Optional language code such as 'de_DE'. Translatable fields
+                    are written in that language (sent as context lang).
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -61,7 +68,7 @@ class CrudToolsMixin:
             Returns:
                 Created record details with ID, URL, and confirmation.
             """
-            result = await self._handle_create_record_tool(model, values, connection)
+            result = await self._handle_create_record_tool(model, values, connection, lang)
             self._track_usage(_current_sub.get(), "record_create")
             return CreateResult(**result)
 
@@ -78,22 +85,32 @@ class CrudToolsMixin:
             model: str,
             record_id: int,
             values: Dict[str, Any],
+            lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> UpdateResult:
-            """Update an existing record.
+            """Update an existing record. To change part of an html field (an
+            article body, a description), use html_field_patch instead.
 
             Args:
                 model: The Odoo model name (e.g., 'res.partner')
                 record_id: The record ID to update
-                values: Field values to update
+                values: Field values to update. Datetimes may be ISO 8601;
+                    an offset is converted to UTC, no offset is taken as UTC.
+                    For a properties field give only the keys to change, as
+                    {"key": value}; the other properties are kept.
+                lang: Optional language code such as 'de_DE'. Translatable fields
+                    are written in that language (sent as context lang).
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
 
             Returns:
-                Updated record details with confirmation.
+                Updated record details, and `changes`: each written field whose
+                value moved, old and new.
             """
-            result = await self._handle_update_record_tool(model, record_id, values, connection)
+            result = await self._handle_update_record_tool(
+                model, record_id, values, connection, lang
+            )
             self._track_usage(_current_sub.get(), "record_update")
             return UpdateResult(**result)
 
@@ -132,6 +149,7 @@ class CrudToolsMixin:
         model: str,
         values: Dict[str, Any],
         connection_selector: Optional[str] = None,
+        lang: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Handle create record tool request."""
         try:
@@ -149,11 +167,17 @@ class CrudToolsMixin:
                 # Validate required fields
                 if not values:
                     raise ValidationError("No values provided for record creation")
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
+                values = (await prepare_values(connection, model, [values]))[0]
 
                 # Create the record, in the company the values name (companies.py)
                 record_id = await run_blocking(
-                    connection, connection.create, model, values, context=company_context(values)
+                    connection,
+                    connection.create,
+                    model,
+                    values,
+                    context=lang_context(company_context(values), lang),
                 )
 
                 # Return only essential fields to minimize context usage
@@ -217,6 +241,7 @@ class CrudToolsMixin:
         record_id: int,
         values: Dict[str, Any],
         connection_selector: Optional[str] = None,
+        lang: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Handle update record tool request."""
         try:
@@ -234,7 +259,9 @@ class CrudToolsMixin:
                 # Validate input
                 if not values:
                     raise ValidationError("No values provided for record update")
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
+                values = (await prepare_values(connection, model, [values]))[0]
 
                 # Check the record exists. Not ["id"]: Odoo answers a read of only
                 # the id with the id, missing record or not.
@@ -244,11 +271,19 @@ class CrudToolsMixin:
                 if not existing:
                     raise NotFoundError(f"Record not found: {model} with ID {record_id}")
 
+                # A partial properties value keeps the other properties (#255)
+                merged = await merge_properties(connection, model, [record_id], values)
+                values = {**values, **(merged or {}).get(record_id, {})}
+
                 # Update the record, in its own company for company-specific values
                 context = await write_company_context(connection, model, [record_id], values)
+                context = lang_context(context, lang)
+                # The written fields before, in a read of their own that may fail (#256)
+                taken = await snapshot(connection, model, [record_id], values, context)
                 success = await run_blocking(
                     connection, connection.write, model, [record_id], values, context=context
                 )
+                extra, note = await changes_since(connection, model, [record_id], taken)
 
                 # Return only essential fields to minimize context usage
                 # Users can use record_get if they need more fields
@@ -290,7 +325,8 @@ class CrudToolsMixin:
                     "success": success,
                     "record": record,
                     "url": record_url,
-                    "message": f"Successfully updated {model} record with ID {record_id}",
+                    "message": f"Successfully updated {model} record with ID {record_id}.{note}",
+                    **extra,
                 }
 
         except ValidationError:

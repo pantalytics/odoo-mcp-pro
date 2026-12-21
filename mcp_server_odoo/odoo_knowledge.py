@@ -125,7 +125,8 @@ Ask yourself: what is the user trying to do?
 - `Outcome unknown` after a write: Odoo may have applied it. Read the record before trying again.
 
 ### Translations
-- Writing a translatable field with `context={"lang": "nl_BE"}` sets that language's value.
+- Writing a translatable field with `lang="nl_BE"` on `record_create`, `record_update`, `records_create` or `records_update` (or `context={"lang": "nl_BE"}` elsewhere) sets that language's value.
 - If English (en_US) is not active in the database, Odoo also writes that value as the base text, and every language without its own translation shows it. This is Odoo's behaviour, the same as editing in its UI.
+- Translations of a field are read and written with `method_execute` on `get_field_translations` / `update_field_translations`.
 - To set one language and leave the others alone, call `method_execute` with `method="update_field_translations"`, `ids=[...]`, `kwargs={"field_name": "name", "translations": {"nl_BE": "..."}}`. Check the result with `get_field_translations`.
 """

@@ -14,6 +14,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from .schemas_reports import PrintMenuEntry, ReportListResult  # noqa: F401 (re-exported)
+
 # --- Search Records ---
 
 
@@ -31,6 +33,10 @@ class SearchResult(BaseModel):
     )
     message: Optional[str] = Field(
         default=None, description="Why fewer records came back than the limit allows"
+    )
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
     )
 
 
@@ -50,6 +56,10 @@ class AggregateResult(BaseModel):
     limit: int = Field(description="Maximum groups returned per page")
     offset: int = Field(description="Number of groups skipped")
     has_more: bool = Field(description="True when more groups follow; raise offset to read them")
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
+    )
 
 
 # --- Export Records ---
@@ -66,6 +76,10 @@ class ExportResult(BaseModel):
     has_more: bool = Field(description="True when more records follow; raise offset to read them")
     message: Optional[str] = Field(
         default=None, description="Set when the page was cut short, with the offset to go on from"
+    )
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
     )
 
 
@@ -95,6 +109,10 @@ class RecordResult(BaseModel):
     metadata: Optional[FieldSelectionMetadata] = Field(
         default=None,
         description="Field selection metadata (present when using smart defaults)",
+    )
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
     )
 
 
@@ -179,6 +197,14 @@ class UpdateResult(BaseModel):
     record: Dict[str, Any] = Field(description="Essential fields of the updated record")
     url: str = Field(description="Direct URL to the record in Odoo web interface")
     message: str = Field(description="Human-readable success message")
+    changes: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Written fields whose value changed: id, field, old and new "
+        "(long values cut, html as a summary). Empty when nothing changed",
+    )
+    changes_omitted: Optional[int] = Field(
+        default=None, description="How many more changes there were than listed"
+    )
 
 
 # --- Delete Record ---
@@ -336,6 +362,14 @@ class BulkUpdateResult(BaseModel):
     count: int = Field(description="Number of records updated")
     model: str = Field(description="Odoo model name")
     message: str = Field(description="Human-readable success message")
+    changes: Optional[List[Dict[str, Any]]] = Field(
+        default=None,
+        description="Written fields whose value changed: id, field, old and new "
+        "(long values cut, html as a summary). Empty when nothing changed",
+    )
+    changes_omitted: Optional[int] = Field(
+        default=None, description="How many more changes there were than listed"
+    )
 
 
 class BulkDeleteResult(BaseModel):
@@ -385,6 +419,9 @@ class BinaryFieldResult(BaseModel):
         description="Binary field actually written (may differ from the requested field)"
     )
     size_bytes: int = Field(description="Size of the uploaded bytes (before base64 encoding)")
+    sha256: Optional[str] = Field(
+        default=None, description="SHA-256 of the bytes written, base64url without padding"
+    )
     url: str = Field(description="Direct URL to the record in Odoo web interface")
     message: str = Field(description="Human-readable success or warning message")
 
@@ -410,31 +447,6 @@ class FileGetResult(BaseModel):
         default=None, description="When download_url stops working (ISO 8601, UTC)"
     )
     odoo_url: str = Field(description="The same file in Odoo, for a signed-in user")
-    message: str = Field(description="What happened, in one sentence")
-
-
-class PrintMenuEntry(BaseModel):
-    """One line of Odoo's Print menu (gear icon) for a model."""
-
-    report_id: int = Field(description="Pass this to report_get")
-    name: str = Field(description="The name the Print menu shows")
-    printable: bool = Field(
-        description="False for an entry that opens a form in Odoo instead of printing"
-    )
-    keeps_copy: bool = Field(
-        default=False,
-        description="Odoo stores the printed PDF on the record the first time, and "
-        "hands back that stored copy afterwards (as the Print menu does)",
-    )
-
-
-class ReportListResult(BaseModel):
-    """The Print menu Odoo shows for a model or one record."""
-
-    model: str = Field(description="Odoo model name")
-    record_id: Optional[int] = Field(default=None, description="Record the menu is for")
-    record_name: Optional[str] = Field(default=None, description="That record's display name")
-    reports: List[PrintMenuEntry] = Field(description="The menu, in Odoo's order")
     message: str = Field(description="What happened, in one sentence")
 
 

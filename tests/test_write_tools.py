@@ -114,12 +114,16 @@ class TestWriteTools:
         model = "res.partner"
         record_id = 123
         values = {"email": "updated@example.com"}
-        # First read call (existence check) returns just ID
-        existing_record = {"id": record_id}
-        # Second read call returns essential fields
         updated_record = {"id": record_id, "name": "Test Partner", "display_name": "Test Partner"}
+        # The email before the write, then after it (#256)
+        emails = iter(["old@example.com", "updated@example.com"])
 
-        mock_connection.read.side_effect = [[existing_record], [updated_record]]
+        def read(model_, ids, fields):
+            if fields == ["email"]:
+                return [{"id": record_id, "email": next(emails)}]
+            return [{k: v for k, v in updated_record.items() if k in fields or k == "id"}]
+
+        mock_connection.read.side_effect = read
         mock_connection.write.return_value = True
 
         # Execute
@@ -134,12 +138,17 @@ class TestWriteTools:
         )
         assert "Successfully updated" in result["message"]
         mock_connection.write.assert_called_once_with(model, [record_id], values, context=None)
-        # Verify both read calls with correct parameters
+        # Existence, the email before and after, then the essential fields
         expected_calls = [
-            call(model, [record_id], ["display_name"]),  # Existence check
-            call(model, [record_id], ["id", "name", "display_name"]),  # Essential fields
+            call(model, [record_id], ["display_name"]),
+            call(model, [record_id], ["email"]),
+            call(model, [record_id], ["email"]),
+            call(model, [record_id], ["id", "name", "display_name"]),
         ]
         mock_connection.read.assert_has_calls(expected_calls)
+        assert result["changes"] == [
+            {"id": record_id, "field": "email", "old": "old@example.com", "new": values["email"]}
+        ]
 
     @pytest.mark.asyncio
     async def test_update_record_not_found(self, tool_handler, mock_connection):

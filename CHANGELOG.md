@@ -11,8 +11,21 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.0] - 2026-12-21
+
 ### Added
+- `message_post` takes an optional `author_id`, to post as another partner (an AI assistant's own contact); Odoo's access rules decide (#258).
+- The write tools take an optional `lang`, sent as the write's language context, so a translatable field is written in that language; an empty value means none (#259).
+- `html_field_patch` changes part of an html field (a Knowledge article body, a task description) without sending all of it (#257): `append`, `replace_text` (an exact passage that must occur once, else the count is given) and `replace_section` (the content under a heading, up to the next heading of the same or a higher level; refused for none or several matches). The server reads, patches with the standard library and writes back within a moment; it checks `write_date` before the write and `write_uid` after it, and says so when another user wrote the record at the same moment (Odoo has no atomic compare-and-write over RPC, so this narrows the window rather than closing it).
+- `record_update` and `records_update` say what the write changed (#256): `changes` lists, per record, each written field whose value moved, old and new (long values cut to 120 characters, html as "changed (N characters)", at most 50 entries). Not compared, and named as such: binary fields, link lists written with commands other than a full replace, computed fields written through an inverse (a password), and any write that runs in a company or language context. When nothing compared moved the message says so, which shows a write Odoo accepted but did not apply. One read before and one after, only the written fields. `method_execute` gets no such list: what a method touched cannot be found reliably.
 - This repository is now a Claude plugin and a plugin marketplace (`.claude-plugin/`): the hosted connector plus the skills in `skills/`. Add the marketplace `pantalytics/odoo-mcp-pro` in Claude and install `mcp-pro`. The plugin's version follows the package's, checked in `tests/test_version_consistency.py`.
+- `binary_field_set`'s answer carries the SHA-256 of the bytes it wrote (`sha256`, base64url, and in the message), as `file_upload`'s already does, so the caller can compare it with the file it meant (#238).
+
+### Fixed
+- The write tools take ISO 8601 dates and datetimes, as `record_get` hands them out, also inside one2many and many2many line commands; they are converted to Odoo's UTC format before the write. Production refused these 33 times in 14 days (#254).
+- Reads no longer fail on a field name the model lacks: `record_search`, `record_get`, `record_export` and `record_aggregate` leave such names out and say so in `warnings`, with the existing "did you mean" hints. A domain with an unknown field still fails. Production saw about 8,300 such failures in 14 days (#204).
+- Updating a properties field with only some properties keeps the others instead of clearing them; `records_update` refuses before writing when a record cannot be read, and names the records already written if a later write fails (#255).
+- `record_create`, `records_create`, `record_update` and `records_update` on `ir.attachment` accept `datas` on an Odoo that only has `raw` (saas-19.3, Odoo 20, Odoo Online), and write it as `raw`, which takes the same base64 (#238). Production saw this refused as "Unknown field 'datas'" 388 times in 14 days.
 
 ## [4.12.2] - 2026-12-21
 

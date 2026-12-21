@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from mcp_server_odoo.downloads import sha256_digest
 from mcp_server_odoo.error_handling import ValidationError
 from mcp_server_odoo.odoo_connection import OdooConnection
 from mcp_server_odoo.tools import _common, binary
@@ -57,6 +58,9 @@ async def test_slot_is_free_during_the_checks_and_held_for_the_write(monkeypatch
     )
 
     assert result["size_bytes"] == 3
+    # The caller can compare what was written with the file it meant (#238).
+    assert result["sha256"] == sha256_digest(b"png")
+    assert result["sha256"] in result["message"]
     assert dict(seen) == {
         "read": full,
         "fields_get": full,
