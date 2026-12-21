@@ -64,9 +64,10 @@ def test_the_multipart_calls_are_signed_and_refusals_are_json(setup):
     fake, _, client, base = setup
     created = client.post(f"{base}/s3/create", json={"name": "a.zip", "size": 9 * 1024 * 1024})
     key = created.json()["key"]
+    sealed = {"size": created.json()["size"], "sizeSig": created.json()["sizeSig"]}
     upload_id = fake.send("POST", created.json()["url"]).text.split("<UploadId>")[1].split("<")[0]
     for action, extra in [
-        ("part", {"partNumber": 2}),
+        ("part", {"partNumber": 2, **sealed}),
         ("list", {}),
         ("complete", {}),
         ("abort", {}),

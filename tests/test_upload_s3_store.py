@@ -109,9 +109,11 @@ def _drop(store, fake, batch, name, data):
     response = fake.send("POST", created["url"])
     upload_id = response.text.split("<UploadId>")[1].split("<")[0]
     key = created["key"]
+    sealed = {"size": created["size"], "sizeSig": created["sizeSig"]}
     parts = []
     for n, start in enumerate(range(0, len(data), PART_BYTES), start=1):
-        signed = sign(store, batch, "part", {"key": key, "uploadId": upload_id, "partNumber": n})
+        body = {"key": key, "uploadId": upload_id, "partNumber": n, **sealed}
+        signed = sign(store, batch, "part", body)
         assert fake.send("PUT", signed["url"], data[start : start + PART_BYTES]).status_code == 200
         parts.append(n)
     done = sign(store, batch, "complete", {"key": key, "uploadId": upload_id})
@@ -277,10 +279,12 @@ def test_complete_measures_the_parts_and_aborts_an_upload_over_the_cap():
     batch, _ = store.ask_page("alice", "call")
     created = sign(store, batch, "create", {"name": "a.zip", "size": 9 * 1024 * 1024})
     upload_id = fake.send("POST", created["url"]).text.split("<UploadId>")[1].split("<")[0]
-    for n in (1, 2):  # parts are not size-bound: what arrived is measured instead
-        url = sign(
-            store, batch, "part", {"key": created["key"], "uploadId": upload_id, "partNumber": n}
-        )["url"]
+    sealed = {"size": created["size"], "sizeSig": created["sizeSig"]}
+    body = {"key": created["key"], "uploadId": upload_id, **sealed}
+    with pytest.raises(Refused):  # 9 MiB is two parts; a third is not signed
+        sign(store, batch, "part", {**body, "partNumber": 3})
+    for n in (1, 2, 3):  # parts sent around the signer: what arrived is measured at complete
+        url = store.signer.bucket.sign_part(created["key"], upload_id, n, 600)
         fake.send("PUT", url, b"p" * (7 * 1024 * 1024))
     with pytest.raises(Refused) as e:
         sign(store, batch, "complete", {"key": created["key"], "uploadId": upload_id})

@@ -14,7 +14,9 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 ## [4.12.1] - 2026-12-21
 
 ### Changed
-- `odoo-open-file-upload` comes from PyPI (`>=0.1,<0.2`) instead of a git commit.
+- `odoo-open-file-upload` comes from PyPI (`>=0.1.1,<0.2`) instead of a git commit.
+  0.1.1 binds every part URL to its size, so the bucket refuses a part of
+  another size; the upload page sends the size `create` sealed.
 
 ### Removed
 - `publish.yml`: this package is not on PyPI; the name `mcp-server-odoo`

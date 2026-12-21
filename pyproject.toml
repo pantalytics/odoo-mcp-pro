@@ -39,7 +39,7 @@ dependencies = [
     # Large uploads (ADR 0005): SigV4, the bucket client, upload tokens, the
     # upload page's signer, ranged zip reads and the vendored Uppy drop zone.
     # Shared with odoo-open-migrate; MIT.
-    "odoo-open-file-upload>=0.1,<0.2",
+    "odoo-open-file-upload>=0.1.1,<0.2",
 ]
 
 [project.urls]
