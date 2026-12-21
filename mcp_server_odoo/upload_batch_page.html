@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Send files to Odoo</title>
+<link rel="stylesheet" href="{{BASE}}/assets/uppy.min.css">
+<style>
+  :root { color-scheme: light dark; --fg: #111827; --muted: #6b7280; --line: #d1d5db; --accent: #4f46e5; --bg: #ffffff; --ok: #047857; --bad: #b91c1c; }
+  @media (prefers-color-scheme: dark) { :root { --fg: #f3f4f6; --muted: #9ca3af; --line: #374151; --accent: #9b99ff; --bg: #001d21; --ok: #34d399; --bad: #f87171; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 24px; }
+  main { width: 100%; max-width: 560px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
+  p { margin: 0 0 16px; color: var(--muted); }
+  #status { margin-top: 16px; min-height: 24px; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  .uppy-Dashboard-inner { border-radius: 12px !important; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main data-state="{{STATE}}" data-base="{{BASE}}" data-max-batch="{{MAX_BATCH}}" data-max-file="{{MAX_FILE}}" data-max-files="{{MAX_FILES}}" data-part="{{PART}}">
+  <section id="open">
+    <h1>Send files to Odoo</h1>
+    <p>Your AI assistant asked for these files. Drop them here, many at once or one zip, and they go straight into your Odoo. They do not pass through the chat.</p>
+    <div id="drop"></div>
+    <div id="status" role="status" aria-live="polite"></div>
+  </section>
+  <section id="gone" hidden>
+    <h1>This link no longer works</h1>
+    <p>{{GONE}} Ask your AI assistant for a new one.</p>
+  </section>
+</main>
+<script src="{{BASE}}/assets/uppy.min.js"></script>
+<script>
+(function () {
+  var main = document.querySelector("main");
+  if (main.dataset.state !== "open" || !window.Uppy) {
+    document.getElementById("open").hidden = true;
+    document.getElementById("gone").hidden = false;
+    return;
+  }
+  var base = main.dataset.base;
+  var maxBatch = parseInt(main.dataset.maxBatch, 10);
+  var maxFile = parseInt(main.dataset.maxFile, 10);
+  var part = parseInt(main.dataset.part, 10);
+  var status = document.getElementById("status");
+  var mb = function (n) { return Math.round(n / 1048576) + " MB"; };
+  var sizes = {};
+  var count = 0;
+  var run = Math.random().toString(36).slice(2, 10);
+
+  function say(text, cls) { status.textContent = text; status.className = cls || ""; }
+  function isZip(file) { return /\.zip$/i.test(file.name || ""); }
+
+  // Which of our routes signs which S3 request Uppy is about to make.
+  function route(req) {
+    if (req.method === "PUT") return req.uploadId ? "part" : "put";
+    if (req.method === "POST") return req.uploadId ? "complete" : "create";
+    if (req.method === "GET") return "parts";
+    return req.uploadId ? "abort" : "delete";
+  }
+
+  var uppy = new Uppy.Uppy({
+    autoProceed: false,
+    restrictions: { maxTotalFileSize: maxBatch, maxNumberOfFiles: parseInt(main.dataset.maxFiles, 10), minFileSize: 1 },
+    onBeforeFileAdded: function (file) {
+      if (file.size > maxFile && !isZip(file)) {
+        uppy.info(file.name + " is over " + mb(maxFile) + ". Only a zip may be larger.", "error", 6000);
+        return false;
+      }
+      return true;
+    }
+  });
+  uppy.use(Uppy.Dashboard, {
+    inline: true,
+    target: "#drop",
+    width: "100%",
+    height: 380,
+    theme: "auto",
+    proudlyDisplayPoweredByUppy: false,
+    disableThumbnailGenerator: true,
+    note: "Up to " + mb(maxBatch) + " in all. One file goes up to " + mb(maxFile) + "; a zip may be larger."
+  });
+  uppy.use(Uppy.AwsS3, {
+    limit: 4,
+    shouldUseMultipart: function (file) { return file.size > part; },
+    getChunkSize: function () { return part; },
+    generateObjectKey: function (file) {
+      count += 1;
+      var key = run + "-" + count + "/" + file.name;
+      sizes[key] = { size: file.size, name: file.name };
+      return key;
+    },
+    signRequest: function (req) {
+      var body = { key: req.key, uploadId: req.uploadId, partNumber: req.partNumber };
+      var known = sizes[req.key];
+      if (known) { body.size = known.size; body.name = known.name; }
+      return fetch(base + "/s3/" + route(req), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "omit",
+        body: JSON.stringify(body)
+      }).then(function (r) {
+        return r.json().then(function (data) {
+          if (!r.ok) throw new Error(data.error || "The upload did not work. Try again.");
+          return data;
+        });
+      });
+    }
+  });
+  uppy.on("upload", function () { say("Sending..."); });
+  uppy.on("complete", function (result) {
+    var done = result.successful.length, failed = result.failed.length;
+    if (failed) {
+      say(done + " sent, " + failed + " did not arrive. Retry them above, or tell your assistant which ones are missing.", "bad");
+    } else if (done) {
+      say("Done. " + (done === 1 ? "The file has" : "All " + done + " files have") + " arrived. Go back to the chat and tell your assistant " + (done === 1 ? "it is" : "they are") + " there.", "ok");
+    }
+  });
+})();
+</script>
+</body>
+</html>

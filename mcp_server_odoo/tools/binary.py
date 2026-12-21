@@ -24,6 +24,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .upload_batch import BatchFileArgument
 
 
 class BinaryToolsMixin:
@@ -47,7 +48,8 @@ class BinaryToolsMixin:
             model: str,
             record_id: int,
             field_name: str,
-            source: str,
+            source: Optional[str] = None,
+            batch_file: Optional[BatchFileArgument] = None,
             connection: Optional[str] = None,
         ) -> BinaryFieldResult:
             """Upload bytes into a Binary or Image field on an existing record.
@@ -76,13 +78,17 @@ class BinaryToolsMixin:
 
             For a file the user gave you in the chat, use file_upload: it
             puts the file on a record (or into a binary field) without a URL
-            and without the bytes passing through you.
+            and without the bytes passing through you. A file from an upload
+            batch (file_batch_list) goes in with `batch_file` in place of
+            `source`, e.g. product images matched by their file names.
 
             Args:
                 model: Odoo model name (e.g. 'res.partner', 'product.template')
                 record_id: ID of the record to update
                 field_name: Binary or Image field name on that model
                 source: http(s) URL the server will fetch. Max 25 MB.
+                batch_file: Instead of `source`: {"batch": <batch id>, "name":
+                    <name from file_batch_list>}, one file of an upload batch.
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -91,7 +97,7 @@ class BinaryToolsMixin:
                 Written field name, size in bytes, and record URL.
             """
             result = await self._handle_set_binary_field_tool(
-                model, record_id, field_name, source, connection
+                model, record_id, field_name, source, connection, batch_file=batch_file
             )
             self._track_usage(_current_sub.get(), "binary_field_set")
             return BinaryFieldResult(**result)
@@ -101,8 +107,10 @@ class BinaryToolsMixin:
         model: str,
         record_id: int,
         field_name: str,
-        source: str,
+        source: Optional[str],
         connection_selector: Optional[str] = None,
+        *,
+        batch_file: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """Handle binary_field_set tool request.
 
@@ -121,15 +129,17 @@ class BinaryToolsMixin:
                     raise ValidationError("Not authenticated with Odoo")
                 if not field_name:
                     raise ValidationError("field_name is required")
-                if not source:
-                    raise ValidationError("source is required (http(s) URL)")
+                if bool(source) == (batch_file is not None):
+                    raise ValidationError(
+                        "Pass exactly one of `source` (an http(s) URL) and `batch_file`"
+                    )
 
                 # --- Refuse data: URIs ---
                 # Reject data: URIs: they would force the LLM to carry the full
                 # base64 payload in the tool call, which defeats the purpose of
                 # this tool. The user should upload the file somewhere reachable
                 # (Drive/Dropbox/S3/etc.) and pass the URL.
-                if source.startswith("data:"):
+                if source and source.startswith("data:"):
                     raise ValidationError(
                         "data: URIs are not accepted. Bytes must not pass through the "
                         "LLM. Upload the file to a reachable URL (Google Drive share, "
@@ -198,8 +208,12 @@ class BinaryToolsMixin:
                 # it, so a slow Odoo cannot hold a slot other tenants wait on.
                 # fetch_bytes refuses private/internal hosts, re-checks every
                 # redirect hop (SSRF) and has a total deadline.
+                got = None
                 async with _BINARY_UPLOAD_SEMAPHORE:
-                    raw_bytes = await fetch_bytes(source, max_bytes=MAX_BINARY_SIZE_BYTES)
+                    if batch_file is not None:
+                        got, raw_bytes = await self._read_batch_file(sub, batch_file)
+                    else:
+                        raw_bytes = await fetch_bytes(source, max_bytes=MAX_BINARY_SIZE_BYTES)
                     if not raw_bytes:
                         raise ValidationError("Source produced zero bytes")
                     b64 = base64.b64encode(raw_bytes).decode("ascii")
@@ -207,6 +221,8 @@ class BinaryToolsMixin:
                         connection, connection.write, model, [record_id], {target_field: b64}
                     )
                     del b64
+                if got is not None:
+                    await self._consume_batch_file(sub, batch_file, got)
 
                 base_url = (
                     getattr(connection, "_base_url", None)

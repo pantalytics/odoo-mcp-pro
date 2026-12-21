@@ -26,7 +26,7 @@ from __future__ import annotations
 import base64
 import re
 import shlex
-from typing import Annotated, Any, Dict, Optional, Union
+from typing import Annotated, Any, Dict, Literal, Optional, Union
 
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, TextContent, ToolAnnotations
@@ -55,6 +55,7 @@ from ._common import (
     validate_access,
 )
 from .files import _safe_name, attachment_content_field, sniff_mime_type
+from .upload_batch import BatchFileArgument, batch_page_link, maybe_await
 
 _MIME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$")
 """type/subtype, nothing else: it becomes an HTTP header and part of a command."""
@@ -153,6 +154,8 @@ class UploadToolsMixin:
             file: Optional[FileArgument] = None,
             field_name: Optional[str] = None,
             upload_id: Optional[str] = None,
+            batch_file: Optional[BatchFileArgument] = None,
+            via: Optional[Literal["direct", "page"]] = None,
             connection: Optional[str] = None,
             ctx: Optional[Context] = None,  # injected by the SDK, never by the model
         ) -> Union[CallToolResult, InputRequiredResult]:
@@ -174,7 +177,16 @@ class UploadToolsMixin:
             object (most chats): call without `file`. You get a link to a page
             where the user drops the file; give them the link, and when they
             say it is done call again with the same arguments and `upload_id`.
-            Never paste or retype a file's content.
+            Never paste or retype a file's content. On a server with an
+            upload bucket that page takes many files or a zip: list them
+            with file_batch_list and pass each as `batch_file`.
+
+            Two ways in, and the user may choose: `via="direct"` takes the
+            file the client passes here; `via="page"` gives a link to a page
+            to drop one file, many, or a zip on. Unset, a file object means
+            direct and no file means the page; offer the user the other one
+            when it fits better ("I can take it here, or give you a page for
+            many files or a zip").
 
             A file on disk (you have a shell, the client gives you no file
             object): describe it yourself, {"id": "f1", "name": "bon.pdf",
@@ -194,6 +206,10 @@ class UploadToolsMixin:
                     of adding an attachment.
                 upload_id: Only on the second call after an upload link: the
                     `upload_id` the first call gave you.
+                batch_file: One file of an upload batch, {"batch": <batch id>,
+                    "name": <name from file_batch_list>}, in place of `file`.
+                via: Optional. "direct" (the file object you pass) or "page"
+                    (a link for the user). Unset: chosen from `file`.
                 connection: Optional. Target a specific Odoo connection by the
                     id from server_info_get's `connections` list. Hosted
                     multi-tenant only; ignored when self-hosting.
@@ -202,8 +218,22 @@ class UploadToolsMixin:
                 The attachment's id (or the field written), the file's name,
                 size and SHA-256, and the record's URL.
             """
+            if via == "direct" and file is None and not upload_id:
+                raise ValidationError(
+                    'via="direct" needs `file`, the file object your client gives you; '
+                    'without one use via="page"'
+                )
+            if via == "page" and file is not None:
+                raise ValidationError('via="page" takes no `file`: leave it out for the link')
             result = await self._handle_file_upload_tool(
-                model, record_id, file, field_name, connection, ctx, upload_id=upload_id
+                model,
+                record_id,
+                file,
+                field_name,
+                connection,
+                ctx,
+                upload_id=upload_id,
+                batch_file=batch_file,
             )
             asked = isinstance(result, CallToolResult) and (
                 (result.structured_content or {}).get("status") == "upload_needed"
@@ -222,6 +252,7 @@ class UploadToolsMixin:
         ctx: Any = None,
         *,
         upload_id: Optional[str] = None,
+        batch_file: Optional[Dict[str, Any]] = None,
     ) -> Union[CallToolResult, InputRequiredResult]:
         """Ask for the bytes on the first call, write them on the second.
 
@@ -229,6 +260,8 @@ class UploadToolsMixin:
         (``requestState``). Any other client gets the upload target as a link
         and an ``upload_id`` it passes back, the same state by another road.
         """
+        if batch_file is not None and (file is not None or upload_id):
+            raise ValidationError("Pass `batch_file` alone, without `file` or `upload_id`")
         if file is not None:
             _check_file(file)
         state = (getattr(ctx, "request_state", None) if ctx is not None else None) or upload_id
@@ -246,6 +279,10 @@ class UploadToolsMixin:
                     "connection": connection_selector,
                 },
             )
+            if batch_file is not None:
+                return await self._write_batch_file(
+                    connection, access_controller, sub, model, record_id, field_name, batch_file
+                )
             if state is None:
                 if self.uploads is None:
                     raise ValidationError(
@@ -258,6 +295,8 @@ class UploadToolsMixin:
                 )
                 if file is None:
                     state_id, page = self.uploads.ask_page(sub, call)
+                    if getattr(self.uploads, "object_storage", False):
+                        return batch_page_link(state_id, page)
                     return upload_page_link(state_id, page)
                 state_id, targets = self.uploads.ask(sub, call, [file])
                 if client_accepts_uploads(ctx):
@@ -266,7 +305,7 @@ class UploadToolsMixin:
             if self.uploads is None:
                 raise ValidationError("This server takes no uploads")
             if file is None:
-                got = self.uploads.take_received(state, sub, call)["page"]
+                got = (await maybe_await(self.uploads.take_received(state, sub, call)))["page"]
                 mime = got.mime_type if _MIME_RE.match(got.mime_type or "") else None
                 file = {
                     "id": "page",
@@ -275,7 +314,7 @@ class UploadToolsMixin:
                 }
                 data = got.data
             else:
-                data = self.uploads.take(state, sub, call)[str(file["id"])]
+                data = (await maybe_await(self.uploads.take(state, sub, call)))[str(file["id"])]
             async with _BINARY_UPLOAD_SEMAPHORE:
                 result = await self._write_file(
                     connection, model, record_id, field_name, file, data
@@ -305,6 +344,34 @@ class UploadToolsMixin:
             raise ValidationError(
                 f"Failed to attach the file: {ErrorSanitizer.sanitize_message(str(e))}"
             ) from e
+
+    async def _write_batch_file(
+        self,
+        connection: Any,
+        access_controller: Any,
+        sub: str,
+        model: str,
+        record_id: int,
+        field_name: Optional[str],
+        batch_file: Dict[str, Any],
+    ) -> CallToolResult:
+        """One file of a batch into Odoo, then out of the batch."""
+        await self._check_target(connection, access_controller, model, record_id, field_name)
+        async with _BINARY_UPLOAD_SEMAPHORE:
+            got, data = await self._read_batch_file(sub, batch_file)  # type: ignore[attr-defined]
+            file = {"id": "batch", "name": got.name.rsplit("/", 1)[-1], "mimeType": got.mime_type}
+            result = await self._write_file(connection, model, record_id, field_name, file, data)
+        await self._consume_batch_file(sub, batch_file, got)  # type: ignore[attr-defined]
+        logger.info(
+            "file_upload: %s wrote %d bytes sha256=%s from a batch to %s(%s)%s",
+            sub,
+            len(data),
+            result.structured_content["sha256"],
+            model,
+            record_id,
+            f".{field_name}" if field_name else "",
+        )
+        return result
 
     async def _check_target(
         self,

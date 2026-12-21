@@ -34,6 +34,7 @@ EXPECTED = {
     "report_list": (True, False),
     "report_get": (False, False),  # renders as Print does; nothing is sent
     "file_upload": (False, True),
+    "file_batch_list": (True, False),
     "record_delete": (False, True),
     "records_delete": (False, True),
     "message_post": (False, True),  # sends mail, which cannot be taken back

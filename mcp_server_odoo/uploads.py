@@ -332,7 +332,15 @@ _PAGE_HEADERS = {
 def upload_route(store: UploadStore) -> Route:
     """``/uploads/{token}``: ``GET`` is the page a person drops a file on,
     ``PUT`` takes the bytes of one file, whole, once (the page sends its
-    file the same way, with its name in ``X-File-Name``)."""
+    file the same way, with its name in ``X-File-Name``).
+
+    Given an ``upload_s3.S3UploadStore`` it is the bucket's route instead
+    (``upload_s3_routes``): the same address, the page and its signing calls
+    below it, and no bytes through this process."""
+    if getattr(store, "object_storage", False):
+        from .upload_s3_routes import s3_upload_route
+
+        return s3_upload_route(store)  # type: ignore[arg-type]
 
     async def handle(request: Request) -> Response:
         token = request.path_params["token"]

@@ -19,6 +19,19 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
   it. Nothing is sent and nothing is posted; a report Odoo is set to keep
   (`attachment`) stores its PDF on the record, as Print does. Odoo 14 to 19,
   no module needed (ADR 0006).
+- Large uploads and batches through object storage (ADR 0005). Set
+  `ODOO_MCP_UPLOAD_S3_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY` and
+  `_SECRET_KEY` (all five, or none) and files go from the browser straight
+  into an S3-compatible bucket; the server only signs (SigV4 in the standard
+  library, no boto3). The upload page becomes Uppy (vendored, no CDN) and
+  takes many files or a zip, up to 500 MB per batch. `file_batch_list` lists
+  them, a zip's members read from its directory by range; `file_upload` and
+  `binary_field_set` take one per call as `batch_file`, and a used file leaves
+  the bucket. State lives in signed tokens, so a restart loses nothing.
+  Without the settings uploads stay in memory exactly as before.
+- `file_upload` takes `via="direct"` or `via="page"`, so the AI or the user
+  chooses between the client passing the file and a page to drop files on.
+- `binary_field_set` takes `batch_file` in place of `source`.
 
 ### Changed
 - `call_method` on both connection classes takes `model` and `method`

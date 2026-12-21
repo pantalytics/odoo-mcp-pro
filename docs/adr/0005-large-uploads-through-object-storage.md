@@ -1,6 +1,8 @@
 # ADR 0005: Large uploads and batches go through object storage
 
-- Status: Proposed. The Hetzner claims are measured (spike passed 2026-12-21).
+- Status: Accepted, built 2026-12-21 (see "What was built"). The Hetzner claims are
+  measured (spike passed 2026-12-21); the package's own signer against Hetzner is
+  the spike's claim 1b, still to run.
 - Date: 2026-12-21
 - Deciders: Rutger
 - Relationship: extends `uploads.py` (`file_upload`, the files extension's
@@ -94,3 +96,69 @@ uses Falkenstein.
 A bucket per environment, its keys in Bitwarden (`MCPPRO_UPLOAD_S3_*`, synced
 like every other secret), passed through to the container. Nothing else: the
 admin repo still only sets the store and mounts the route.
+
+## What was built
+
+- `s3_sign.py`: SigV4 in stdlib `hmac`, query-string presigning (PUT, UploadPart,
+  GET, the multipart calls) and header signing for the server's own calls,
+  virtual-hosted. Checked against AWS's published SigV4 test suite and the two
+  worked S3 examples in AWS's docs (`tests/test_s3_sign.py`); cross-checked
+  against botocore's presigner on 60 random keys and queries, all equal.
+- `object_storage.py`: the server's own calls (ranged GET, HEAD, PUT, DELETE,
+  ListObjectsV2 with paging, create/list/complete/abort multipart) and
+  `RangedObject`, the seekable file `zipfile` reads a zip's directory and one
+  member through, by range. Run against moto's server: every call passes.
+- `upload_tokens.py`: the signed tokens (decision 5) and `SignedBytes`, the
+  caps on bytes signed for. The token key is derived from the bucket's secret
+  key, the one secret every process of a deployment shares, so there is no new
+  setting; rotating that key ends every open batch.
+- `upload_s3.py`: `S3UploadStore`, the same `ask` / `ask_page` / `take` /
+  `take_received` the in-memory store answers (the last two async), plus
+  batches. `upload_store(public_url, settings)` picks the store: the bucket
+  with `ODOO_MCP_UPLOAD_S3_*` (all five, or a startup error naming what is
+  missing; it also needs `ODOO_MCP_PUBLIC_URL`), else memory exactly as before.
+- `upload_s3_routes.py` + `upload_batch_page.html`: `uploads.upload_route(store)`
+  serves the Uppy page and its signing calls for a bucket store, the old route
+  for the memory store. Uppy 6 (`@uppy/core` 6.4.0, `@uppy/dashboard` 6.0.4,
+  `@uppy/aws-s3` 6.4.0) is vendored in `static/uppy/`, built by
+  `scripts/vendor_uppy.sh`, with Transloadit's LICENSE and the bundled
+  packages' notices. Uppy 6 makes every bucket call from the browser on a URL
+  we sign (`signRequest`), so the signing routes are `put`, `create`, `part`,
+  `complete`, `abort`, `parts` and `delete`.
+- `upload_batch_files.py` + `tools/upload_batch.py`: `file_batch_list`, and
+  `batch_file={"batch", "name"}` on `file_upload` and `binary_field_set`.
+
+Decisions taken while building:
+
+- **Sizes are bound, not trusted.** A file's declared size is part of its key
+  (`<id>.<size>/<name>`), every PUT and every part URL signs its own
+  `content-length` (the page uses a fixed 8 MiB part, so each part's length is
+  known), and a listing shows an object whose size differs from its key as
+  `incomplete`. That keeps the caps on bytes signed for honest without state.
+- **`batch_file` is its own argument**, not a second shape of `file`: `file`
+  carries the files extension's `x-mcp-file` marker and a client fills it with
+  its own file, so it cannot also mean "a file already in a batch".
+- **A zip member is used once**, like a file: a used member leaves an empty
+  marker object, and the archive goes when every member is used.
+- **Two files with one name** each get a name with a tag of their own
+  (`a (3f9c2e).pdf`), which keeps working after the other is used.
+- **The page token is the batch id.** The page signs only into its batch's
+  prefix; only the owner (the token names a hash of the subject) can list or
+  use what lands there.
+- **The way in is the caller's choice** (added on request): `file_upload` takes
+  `via="direct"` (the file object the client passes, the files extension) or
+  `via="page"` (a link for the user, one file, many or a zip). Unset, a file
+  object means direct and no file means the page, which is what every client
+  did before; the tool's description says both so the AI can offer the user
+  the other one. Every existing way in works as it did: the extension's PUT
+  target (now a presigned PUT when a bucket is configured), the curl link,
+  and the page link with `upload_id` for one file.
+
+Checked: unit tests against a fake bucket that verifies every signature
+(`tests/helpers/fake_s3.py`), moto's server, and the page in Chromium through
+Playwright with a local bucket (`scripts/e2e_upload_page/`): a PDF and a
+21 MB zip in three parts arrive, a 26 MB video is refused in the page, the
+zip's members list and read by range.
+
+Not yet measured: the browser against Hetzner (CORS with the signed
+`content-length`), and the spike's claim 1b.
