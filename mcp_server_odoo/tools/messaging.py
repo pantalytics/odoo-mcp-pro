@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import html
-import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from mcp.types import ToolAnnotations
 
@@ -22,6 +20,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .message_body import _repair_escaped_body
 from .message_cc import refuse_cc_without_support
 
 # Odoo runs message_post, commits, and only then serialises the return value.
@@ -34,33 +33,6 @@ _RESPONSE_ENCODING_MARKERS = ("cannot marshal", "not json serializable")
 # How much of the stored body to echo back. Enough to see whether the markup
 # survived ("<p>Hi" vs "&lt;p&gt;Hi"), short enough not to repeat the mail.
 _BODY_PREVIEW_CHARS = 200
-
-# Callers keep handing us a body whose markup is already HTML-escaped
-# ("&lt;p&gt;Hi&lt;/p&gt;"). We pass body_is_html=True, so Odoo stores it
-# verbatim and the customer reads raw tags in their mail. It has reached real
-# customers more than once, and the reply that follows is always an apology.
-# Repair it here instead of sending it.
-_ESCAPED_TAG_RE = re.compile(r"&lt;\s*/?\s*[a-zA-Z][a-zA-Z0-9]*(?:\s[^&]*?)?\s*/?&gt;")
-_REAL_TAG_RE = re.compile(r"<\s*/?\s*[a-zA-Z][a-zA-Z0-9]*(?:\s[^<>]*?)?\s*/?>")
-
-
-def _repair_escaped_body(body: str) -> Tuple[str, bool]:
-    """Unescape a body whose markup is entirely escaped. Returns (body, repaired).
-
-    Fires only when the body carries escaped tags and no real ones, so a
-    message that deliberately shows markup inside real HTML (a <pre> block
-    quoting &lt;p&gt;) is left alone.
-
-    The case deliberately dropped: a tag-free plain-text body that quotes
-    "&lt;p&gt;" on purpose becomes markup. Nobody writes that into a chatter
-    message, and the alternative -- mailing a customer raw tags -- is worse.
-    """
-    if not body or _REAL_TAG_RE.search(body) or not _ESCAPED_TAG_RE.search(body):
-        return body, False
-    repaired = html.unescape(body)
-    if not _REAL_TAG_RE.search(repaired):
-        return body, False
-    return repaired, True
 
 
 def _is_response_encoding_error(exc: Exception) -> bool:
@@ -95,6 +67,7 @@ class MessagingToolsMixin:
             attachment_ids: Optional[List[int]] = None,
             subtype_xmlid: str = "mail.mt_comment",
             cc: Optional[str] = None,
+            author_id: Optional[int] = None,
             connection: Optional[str] = None,
         ) -> PostMessageResult:
             """Post a message in the chatter of any thread-enabled Odoo record.
@@ -125,6 +98,8 @@ class MessagingToolsMixin:
                     or 'mail.mt_note' (silent internal note, hidden from portal users).
                 cc: Comma-separated extra emails to notify (Odoo v19+ only).
                     On older Odoos this raises a clear error.
+                author_id: Optional res.partner id to post as, instead of the
+                    API user. Odoo's access rules decide whether that is allowed.
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -143,6 +118,7 @@ class MessagingToolsMixin:
                 attachment_ids=attachment_ids,
                 subtype_xmlid=subtype_xmlid,
                 cc=cc,
+                author_id=author_id,
                 connection_selector=connection,
             )
             self._track_usage(_current_sub.get(), "message_post")
@@ -260,6 +236,7 @@ class MessagingToolsMixin:
         attachment_ids: Optional[List[int]] = None,
         subtype_xmlid: str = "mail.mt_comment",
         cc: Optional[str] = None,
+        author_id: Optional[int] = None,
         connection_selector: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Handle message_post tool request."""
@@ -312,6 +289,10 @@ class MessagingToolsMixin:
                     kwargs["partner_ids"] = list(partner_ids)
                 if attachment_ids:
                     kwargs["attachment_ids"] = list(attachment_ids)
+                if author_id is not None:
+                    if isinstance(author_id, bool) or not isinstance(author_id, int):
+                        raise ValidationError("author_id must be a res.partner id (a number)")
+                    kwargs["author_id"] = author_id
                 if cc:  # Odoo 19+; refused first where it would be dropped or rejected
                     await refuse_cc_without_support(connection)
                     kwargs["outgoing_email_to"] = cc
