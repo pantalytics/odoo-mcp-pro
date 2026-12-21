@@ -96,3 +96,14 @@ def test_the_in_memory_store_keeps_its_own_route():
     store = UploadStore("https://mcp.example.com")
     route = upload_route(store)
     assert route.path == "/uploads/{token}"
+
+
+@pytest.mark.parametrize(
+    "token",
+    ['x"><script>alert(1)</script>', "x%22%3E%3Cscript%3Ealert(1)%3C/script%3E", "a'b", "a<b"],
+)
+def test_a_token_with_markup_never_reaches_the_page(setup, token):
+    _, _, client, _ = setup
+    page = client.get("/uploads/" + token)
+    assert page.status_code == 404
+    assert "<script>alert" not in page.text
