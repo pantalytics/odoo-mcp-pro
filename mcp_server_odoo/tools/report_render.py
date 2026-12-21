@@ -30,7 +30,7 @@ from ._common import logger, run_blocking
 from .files import _decode, attachment_content_field
 
 HELPER_TEMPLATE_NAME = "MCP print helper (temporary)"
-"""Name of the template report_print makes, so one left behind explains itself."""
+"""Name of the template report_get makes, so one left behind explains itself."""
 
 _COMPOSER = "mail.compose.message"
 

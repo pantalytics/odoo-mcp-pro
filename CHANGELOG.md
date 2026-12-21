@@ -12,7 +12,7 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 ## [Unreleased]
 
 ### Added
-- `report_list` and `report_print`: Odoo's Print menu (gear icon) for a
+- `report_list` and `report_get`: Odoo's Print menu (gear icon) for a
   record, and any entry of it as a PDF download, also a report that was
   never printed before (a quotation, an invoice, a delivery slip, any model).
   Same names, same set and the user's own groups, as the web client builds

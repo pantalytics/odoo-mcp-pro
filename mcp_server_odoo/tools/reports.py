@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: MPL-2.0
 # SPDX-FileCopyrightText: 2026 Pantalytics B.V.
-"""``report_list`` / ``report_print``: Odoo's Print menu, as two tools.
+"""``report_list`` / ``report_get``: Odoo's Print menu, as two tools.
 
 The gear icon on a record has a Print menu: "Quotation / Order" and
 "PDF Quote" on a sale order, "Delivery Slip" on a transfer. ``report_list``
-answers with that menu for a model or a record, and ``report_print`` renders
+answers with that menu for a model or a record, and ``report_get`` renders
 one entry and hands the PDF to the client the way ``file_get`` does, so the
 bytes never pass through the model.
 
@@ -43,7 +43,7 @@ from .report_render import render_report
 
 
 class ReportToolsMixin:
-    """``report_list`` and ``report_print``; delivery is ``FileToolsMixin._deliver``."""
+    """``report_list`` and ``report_get``; delivery is ``FileToolsMixin._deliver``."""
 
     def _register_report_tools(self):
         """Register the Print menu tools."""
@@ -64,7 +64,7 @@ class ReportToolsMixin:
         ) -> ReportListResult:
             """List what Odoo's Print menu (gear icon) offers for a model or a record.
 
-            Use this before report_print, to learn which reports exist: e.g. a
+            Use this before report_get, to learn which reports exist: e.g. a
             sale.order offers "Quotation / Order", an account.move "Invoices",
             a stock.picking "Delivery Slip". The names and the set are the ones
             the user sees in Odoo, filtered by their access rights.
@@ -95,7 +95,7 @@ class ReportToolsMixin:
                 open_world_hint=True,
             ),
         )
-        async def report_print(
+        async def report_get(
             model: str,
             record_id: int,
             report_id: int,
@@ -125,10 +125,10 @@ class ReportToolsMixin:
                 download in the chat, as a link that works for an hour, or as
                 its address in Odoo.
             """
-            result = await self._handle_report_print_tool(
+            result = await self._handle_report_get_tool(
                 model, record_id, report_id, connection, ctx
             )
-            self._track_usage(_current_sub.get(), "report_print")  # type: ignore[attr-defined]
+            self._track_usage(_current_sub.get(), "report_get")  # type: ignore[attr-defined]
             return result
 
     # -- the menu ---------------------------------------------------------------
@@ -187,7 +187,7 @@ class ReportToolsMixin:
 
     # -- printing ---------------------------------------------------------------
 
-    async def _handle_report_print_tool(
+    async def _handle_report_get_tool(
         self,
         model: str,
         record_id: int,

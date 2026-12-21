@@ -43,8 +43,9 @@ documents, Inventory user, Billing), each with their own API key.
 
 ## Decision
 
-Two tools: `report_list(model, record_id)` and `report_print(model,
-record_id, report_id)`. `report_print` is named after the menu it mirrors.
+Two tools: `report_list(model, record_id)` and `report_get(model,
+record_id, report_id)`. `report_get` uses the verb of `file_get`, which also hands out a download link
+(chosen 21-12-2026 by the agent, at Rutger's request, over `report_print`: no new verb in the naming rule).
 
 ### The menu (`print_menu.py`)
 
@@ -115,6 +116,9 @@ same before and after a print. A quotation stays a quotation, not "sent".
   (`access_mail_template ... 1,1,1,0`; 15+ is `1,1,1,1`). There the helper is
   kept and reused, one per report, named "MCP print helper (temporary)", and
   the result says it stayed under Email Templates. An admin can delete them.
+  Accepted (21-12-2026, the agent at Rutger's request): Odoo 14 is out of
+  support, it is one reused record per report with a name that explains
+  itself, and refusing plain users would take Print away on 14 altogether.
 - The template exists for the length of one call, created in the user's name.
   It has no subject, body or recipients, so the
   "Restrict Template Rendering" setting does not apply to it

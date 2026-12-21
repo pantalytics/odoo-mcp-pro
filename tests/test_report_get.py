@@ -1,9 +1,9 @@
-"""report_list / report_print: Odoo's Print menu, mocked.
+"""report_list / report_get: Odoo's Print menu, mocked.
 
 A fake Odoo answers the calls each version makes, so these pin which calls
 go out per version (get_bindings from 16, the composer from 17,
 generate_email before), what is cleaned up afterwards, and that the PDF
-reaches the client and never the model. tests/test_report_print_live.py runs
+reaches the client and never the model. tests/test_report_get_live.py runs
 the same against real Odoo 14 to 19.
 """
 
@@ -191,7 +191,7 @@ async def test_printing_on_17_goes_through_the_composer_and_cleans_up():
     conn = FakeOdoo(major=17)
     handler = _handler(conn)
 
-    result = await handler._handle_report_print_tool("sale.order", 1, 10, ctx=DECLARED)
+    result = await handler._handle_report_get_tool("sale.order", 1, 10, ctx=DECLARED)
 
     target = result.meta[FILES_EXTENSION]["downloads"][0]
     assert target["name"] == "Order - S00001.pdf"
@@ -215,7 +215,7 @@ async def test_printing_on_17_goes_through_the_composer_and_cleans_up():
 async def test_printing_on_16_uses_generate_email_and_creates_no_attachment():
     conn = FakeOdoo(major=16)
 
-    result = await _handler(conn)._handle_report_print_tool("sale.order", 1, 10, ctx=DECLARED)
+    result = await _handler(conn)._handle_report_get_tool("sale.order", 1, 10, ctx=DECLARED)
 
     assert result.structured_content["name"] == "Quotation - Order - S00001.pdf"
     (template,) = _made(conn, "create", "mail.template")
@@ -226,7 +226,7 @@ async def test_printing_on_16_uses_generate_email_and_creates_no_attachment():
 
 @pytest.mark.asyncio
 async def test_the_pdf_never_reaches_the_model():
-    result = await _handler(FakeOdoo())._handle_report_print_tool("sale.order", 1, 10, ctx=None)
+    result = await _handler(FakeOdoo())._handle_report_get_tool("sale.order", 1, 10, ctx=None)
 
     seen = " ".join(b.text for b in result.content) + json.dumps(result.structured_content)
     assert base64.b64encode(PDF).decode()[:40] not in seen
@@ -235,7 +235,7 @@ async def test_the_pdf_never_reaches_the_model():
 
 @pytest.mark.asyncio
 async def test_a_report_that_keeps_its_pdf_says_so():
-    result = await _handler(FakeOdoo())._handle_report_print_tool("sale.order", 1, 12)
+    result = await _handler(FakeOdoo())._handle_report_get_tool("sale.order", 1, 12)
 
     assert "Odoo stored it there" in result.structured_content["message"]
 
@@ -244,7 +244,7 @@ async def test_a_report_that_keeps_its_pdf_says_so():
 async def test_a_user_who_may_not_delete_templates_reuses_one():
     conn = FakeOdoo(major=14, may_delete=False, existing_helper=31)
 
-    result = await _handler(conn)._handle_report_print_tool("sale.order", 1, 10)
+    result = await _handler(conn)._handle_report_get_tool("sale.order", 1, 10)
 
     assert not _made(conn, "create", "mail.template")
     assert not _made(conn, "unlink", "mail.template")
@@ -264,7 +264,7 @@ async def test_the_template_goes_even_when_rendering_fails():
 
     conn.call_method = refuse
     with pytest.raises(ValidationError, match="No original purchase document"):
-        await _handler(conn)._handle_report_print_tool("sale.order", 1, 10)
+        await _handler(conn)._handle_report_get_tool("sale.order", 1, 10)
     assert ("unlink", "mail.template", [30]) in conn.calls
 
 
@@ -277,7 +277,7 @@ async def test_only_a_printable_entry_of_this_menu_prints(report_id, message):
     conn = FakeOdoo()
 
     with pytest.raises(ValidationError, match=message):
-        await _handler(conn)._handle_report_print_tool("sale.order", 1, report_id)
+        await _handler(conn)._handle_report_get_tool("sale.order", 1, report_id)
     assert not _made(conn, "create", "mail.template")
 
 

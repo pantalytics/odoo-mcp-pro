@@ -416,7 +416,7 @@ class FileGetResult(BaseModel):
 class PrintMenuEntry(BaseModel):
     """One line of Odoo's Print menu (gear icon) for a model."""
 
-    report_id: int = Field(description="Pass this to report_print")
+    report_id: int = Field(description="Pass this to report_get")
     name: str = Field(description="The name the Print menu shows")
     printable: bool = Field(
         description="False for an entry that opens a form in Odoo instead of printing"

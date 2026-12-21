@@ -10,7 +10,7 @@ files extension's download target, so the client fetches the file itself
 (issue #238). A client without the extension gets the link as text; a server
 without a public address says where the file is in Odoo.
 
-Rendering a report that was never generated is ``report_print``'s job
+Rendering a report that was never generated is ``report_get``'s job
 (tools/reports.py, ADR 0006): Odoo offers no public RPC method that renders
 one, so it goes through the mail template machinery instead.
 """
@@ -163,7 +163,7 @@ class FileToolsMixin:
             a binary/image field such as product.template.image_1920.
 
             For a report Odoo prints on demand (the Print menu: quotation,
-            invoice, delivery slip), use report_list and report_print instead.
+            invoice, delivery slip), use report_list and report_get instead.
 
             Args:
                 attachment_id: ir.attachment id of the file.
@@ -345,7 +345,7 @@ class FileToolsMixin:
     ) -> CallToolResult:
         """Put the file behind a link and say how the user gets it.
 
-        ``note`` is a sentence added to the message (report_print says there
+        ``note`` is a sentence added to the message (report_get says there
         what Odoo kept of the print)."""
         size = len(data)
         meta: Optional[Dict[str, Any]] = None

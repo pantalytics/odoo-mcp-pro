@@ -1,4 +1,4 @@
-"""report_list / report_print against a real Odoo: the Print menu and its PDFs.
+"""report_list / report_get against a real Odoo: the Print menu and its PDFs.
 
 Run by `scripts/live_suite.sh <series>` (Odoo in Docker with sale_management
 and account, demo data). Mocks cannot show what each Odoo answers for
@@ -64,7 +64,7 @@ async def test_printing_a_quotation_changes_nothing_on_it(live):
     before = _state(conn, "sale.order", order)
     helpers_before = conn.search("mail.template", [["name", "=", HELPER_TEMPLATE_NAME]])
 
-    result = await handler._handle_report_print_tool("sale.order", order, report.report_id)
+    result = await handler._handle_report_get_tool("sale.order", order, report.report_id)
 
     token = result.structured_content["download_url"].rsplit("/", 1)[1]
     assert handler.downloads.get(token).data.startswith(b"%PDF-")
@@ -74,7 +74,7 @@ async def test_printing_a_quotation_changes_nothing_on_it(live):
     if conn.check_access_rights("mail.template", "unlink"):
         assert helpers == helpers_before  # made and deleted again
     else:  # Odoo 14: a user may make a template, not delete one; it is reused
-        await handler._handle_report_print_tool("sale.order", order, report.report_id)
+        await handler._handle_report_get_tool("sale.order", order, report.report_id)
         mine = [["name", "=", HELPER_TEMPLATE_NAME], ["report_template", "=", report.report_id]]
         assert len(conn.search("mail.template", mine)) == 1  # one per report, not per print
         assert "stays under Email Templates" in result.structured_content["message"]
@@ -90,4 +90,4 @@ async def test_a_report_of_another_model_is_refused(live):
     menu = await handler._handle_report_list_tool("sale.order", order)
 
     with pytest.raises(Exception, match="not in the Print menu"):
-        await handler._handle_report_print_tool("res.partner", partner, menu.reports[0].report_id)
+        await handler._handle_report_get_tool("res.partner", partner, menu.reports[0].report_id)

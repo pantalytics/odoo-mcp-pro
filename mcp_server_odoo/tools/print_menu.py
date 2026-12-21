@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Pantalytics B.V.
 """Odoo's Print menu for a model or a record, as the web client builds it.
 
-Used by report_list and report_print (tools/reports.py); ADR 0006.
+Used by report_list and report_get (tools/reports.py); ADR 0006.
 """
 
 from __future__ import annotations
