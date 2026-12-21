@@ -11,6 +11,8 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.10.0] - 2026-12-21
+
 ### Added
 - `report_list` and `report_get`: Odoo's Print menu (gear icon) for a
   record, and any entry of it as a PDF download, also a report that was
@@ -23,6 +25,10 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 ### Changed
 - `call_method` on both connection classes takes `model` and `method`
   positional-only, so an Odoo method with an argument called `model` gets it.
+
+### Docs
+- ADR 0005: large uploads and batches through object storage (proposed;
+  its spike passed against Hetzner Object Storage).
 
 ## [4.9.0] - 2026-12-17
 
