@@ -27,7 +27,7 @@ from ._common import (
     validate_access,
 )
 from .field_hints import refuse_ignored_values
-from .write_values import prepare_values
+from .write_values import merge_properties, prepare_values
 
 
 class CrudToolsMixin:
@@ -89,6 +89,8 @@ class CrudToolsMixin:
                 record_id: The record ID to update
                 values: Field values to update. Datetimes may be ISO 8601;
                     an offset is converted to UTC, no offset is taken as UTC.
+                    For a properties field give only the keys to change, as
+                    {"key": value}; the other properties are kept.
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -248,6 +250,10 @@ class CrudToolsMixin:
                 )
                 if not existing:
                     raise NotFoundError(f"Record not found: {model} with ID {record_id}")
+
+                # A partial properties value keeps the other properties (#255)
+                merged = await merge_properties(connection, model, [record_id], values)
+                values = {**values, **(merged or {}).get(record_id, {})}
 
                 # Update the record, in its own company for company-specific values
                 context = await write_company_context(connection, model, [record_id], values)

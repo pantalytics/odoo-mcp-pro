@@ -8,6 +8,11 @@ turned into that (an offset is converted to UTC, a value without one is taken
 as UTC, which is what Odoo assumes too); a value for a date field may be an
 ISO datetime and is cut to its date. A value that does not parse is left as
 it is, so Odoo's own error comes back.
+
+Properties (#255): Odoo replaces a properties field's whole value on write,
+so writing only the changed keys cleared every other property. On an update
+the current value is read and the given keys are merged into it, then the
+full list of definitions goes back, the way Odoo's own web client writes it.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from ..error_handling import ValidationError
 from ._common import run_blocking
 
 _FRACTION_RE = re.compile(r"(\d{2}:\d{2}:\d{2})[.,]\d+")
@@ -85,3 +91,64 @@ async def prepare_values(connection: Any, model: str, vals_list: List[dict]) -> 
     if not fields:
         return vals_list
     return [normalize_temporal(fields, v) if isinstance(v, dict) else v for v in vals_list]
+
+
+def _given_properties(value: Any) -> Optional[Dict[str, Any]]:
+    """{property name: new value} for a partial write, or None to send `value` as it is.
+
+    Takes a dict of values, or the list of definitions record_get returns. A
+    list that changes the definitions themselves (definition_changed or
+    definition_deleted, as Odoo's web client sends) goes to Odoo untouched, and
+    so does an empty value, which clears the field.
+    """
+    if isinstance(value, dict):
+        return dict(value) or None
+    if not isinstance(value, list) or not value:
+        return None
+    if not all(isinstance(item, dict) and isinstance(item.get("name"), str) for item in value):
+        return None
+    if any(item.get("definition_changed") or item.get("definition_deleted") for item in value):
+        return None
+    return {item["name"]: item["value"] for item in value if "value" in item} or None
+
+
+def _merge_one(model: str, record_id: int, name: str, current: Any, given: dict) -> list:
+    definitions = [dict(item) for item in current or [] if isinstance(item, dict)]
+    known = [item.get("name") for item in definitions]
+    unknown = [key for key in given if key not in known]
+    if unknown:
+        listed = ", ".join(str(k) for k in known) or "none"
+        raise ValidationError(
+            f"{model} {record_id} has no property {', '.join(unknown)} in '{name}'. "
+            f"Its properties: {listed}. Nothing was written."
+        )
+    for item in definitions:
+        if item.get("name") in given:
+            item["value"] = given[item["name"]]
+    return definitions
+
+
+async def merge_properties(
+    connection: Any, model: str, ids: List[int], values: Dict[str, Any]
+) -> Optional[Dict[int, Dict[str, Any]]]:
+    """Per record id, the properties values to write so that other keys are kept.
+
+    None when `values` has no partial properties value: the write goes as given.
+    """
+    fields = await run_blocking(connection, _fields_or_empty, connection, model)
+    partial = {
+        name: given
+        for name, value in values.items()
+        if (fields.get(name) or {}).get("type") == "properties"
+        and (given := _given_properties(value)) is not None
+    }
+    if not partial:
+        return None
+    rows = await run_blocking(connection, connection.read, model, ids, list(partial))
+    merged: Dict[int, Dict[str, Any]] = {}
+    for row in rows or []:
+        merged[row["id"]] = {
+            name: _merge_one(model, row["id"], name, row.get(name), given)
+            for name, given in partial.items()
+        }
+    return merged

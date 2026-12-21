@@ -27,7 +27,7 @@ from ._common import (
     validate_access,
 )
 from .field_hints import refuse_ignored_values
-from .write_values import prepare_values
+from .write_values import merge_properties, prepare_values
 
 
 class BulkToolsMixin:
@@ -96,7 +96,9 @@ class BulkToolsMixin:
             Args:
                 model: The Odoo model name (e.g., 'res.partner')
                 record_ids: List of record IDs to update
-                values: Field values to apply to all specified records
+                values: Field values to apply to all specified records. For a
+                    properties field give only the keys to change, as
+                    {"key": value}; each record keeps its other properties.
                 connection: Optional. Target a specific Odoo connection by the id
                     from server_info_get's `connections` list. Hosted multi-tenant
                     only; ignored when self-hosting a single connection.
@@ -278,9 +280,14 @@ class BulkToolsMixin:
                 await refuse_ignored_values(connection, model, [values])
                 values = (await prepare_values(connection, model, [values]))[0]
                 context = await write_company_context(connection, model, record_ids, values)
-                await run_blocking(
-                    connection, connection.write, model, record_ids, values, context=context
-                )
+                # A partial properties value is merged per record (#255), so
+                # those records are written one by one.
+                merged = await merge_properties(connection, model, record_ids, values)
+                for ids in [[rid] for rid in record_ids] if merged else [record_ids]:
+                    vals = {**values, **(merged or {}).get(ids[0], {})}
+                    await run_blocking(
+                        connection, connection.write, model, ids, vals, context=context
+                    )
 
                 return {
                     "success": True,
