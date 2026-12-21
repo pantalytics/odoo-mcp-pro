@@ -12,7 +12,7 @@ that works costs nothing extra.
 from __future__ import annotations
 
 import difflib
-from typing import Any, Iterable, List, Optional
+from typing import Any, Callable, Iterable, List, Optional, Tuple
 
 from ..error_handling import ValidationError
 from ..exceptions import OdooExecutionError
@@ -93,6 +93,52 @@ async def unknown_fields_hint(
     if connection is None or not names or not isinstance(exc, OdooExecutionError):
         return None
     return await run_blocking(connection, unknown_fields_error, connection, model, exc, names)
+
+
+def _drop_unknown(
+    connection: Any, model: str, items: List[Any], key: Callable[[Any], str], keep_one: bool
+) -> Tuple[List[Any], List[str]]:
+    skip = _MAGIC_FIELDS | {"__all__"}
+    wanted = [n for n in dict.fromkeys(map(key, items)) if n and n not in skip]
+    known = _fields_knowing(connection, model, wanted) if wanted else None
+    unknown = [n for n in wanted if n not in known] if known else []
+    if not unknown:
+        return list(items), []
+    warnings = []
+    for name in unknown:
+        close = difflib.get_close_matches(name, list(known), n=3, cutoff=0.6)
+        hint = f" (did you mean {' or '.join(close)}?)" if close else ""
+        warnings.append(f"Left out '{name}': {model} has no such field{hint}.")
+    kept = [item for item in items if key(item) not in unknown]
+    if keep_one and not kept:
+        raise ValidationError(
+            f"None of the fields asked for exist on {model}. {' '.join(warnings)} "
+            f"To see the real field names, call method_execute with model='{model}', "
+            "method='fields_get', kwargs={'attributes': ['string', 'type']}."
+        )
+    return kept, warnings
+
+
+async def drop_unknown_fields(
+    connection: Any,
+    model: str,
+    items: List[Any],
+    key: Callable[[Any], str] = lambda name: name if isinstance(name, str) else "",
+    keep_one: bool = True,
+) -> Tuple[List[Any], List[str]]:
+    """The items whose field `model` has, and a warning per field it does not have.
+
+    For the field list of a read (#204): one remembered name from an older
+    Odoo made the whole read fail. Now the read goes on without it, and the
+    answer names what was left out with the closest real names. Filters are
+    not checked here: a wrong name in a domain must not widen a search. When
+    every item would go (and `keep_one`), refuses instead, since an empty
+    field list means every field to Odoo. Everything is kept when the field
+    list cannot be read.
+    """
+    if connection is None or not items:
+        return list(items), []
+    return await run_blocking(connection, _drop_unknown, connection, model, items, key, keep_one)
 
 
 def _link_value_problem(name: str, info: dict, value: Any) -> Optional[str]:

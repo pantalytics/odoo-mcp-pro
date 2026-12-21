@@ -30,7 +30,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
-from .field_hints import domain_field_names, unknown_fields_hint
+from .field_hints import domain_field_names, drop_unknown_fields, unknown_fields_hint
 from .formatting import FILES_LEFT_OUT_NOTE
 
 # What one record_search answer may hold, in characters of JSON. The record
@@ -86,7 +86,8 @@ class QueryToolsMixin:
                     '[["is_company", "=", true]]'. Omit for all records.
                 fields: Field names, e.g. ["field1", "field2"]. Omit for a smart
                     selection of common fields. ["__all__"] returns ALL fields
-                    (warning: may cause serialization errors).
+                    (warning: may cause serialization errors). A name the model
+                    does not have is left out and named in `warnings`.
                 limit: Maximum number of records to return
                 offset: Number of records to skip
                 order: Sort order (e.g., 'name asc')
@@ -132,6 +133,7 @@ class QueryToolsMixin:
                     - None (default): Returns smart selection of common fields
                     - ["field1", "field2", ...]: Returns only specified fields
                     - ["__all__"]: Returns ALL fields (warning: can be very large)
+                    A name the model does not have is left out and named in `warnings`.
 
             Workflow for field discovery:
             1. To see all available fields for a model, use the resource:
@@ -189,6 +191,12 @@ class QueryToolsMixin:
                 parsed_domain = parse_domain(domain)
                 # A list, a JSON array string or "name, email".
                 parsed_fields = parse_fields(fields)
+                # A field the model lacks is left out and named (#204).
+                warnings: List[str] = []
+                if isinstance(parsed_fields, list) and parsed_fields != ["__all__"]:
+                    parsed_fields, warnings = await drop_unknown_fields(
+                        connection, model, parsed_fields
+                    )
 
                 # Set defaults. Over the cap means "as many as you allow", so
                 # give the cap; the result's `limit` says what was used.
@@ -260,6 +268,8 @@ class QueryToolsMixin:
                 }
                 if result["has_more"]:
                     result["next_offset"] = next_offset
+                if warnings:
+                    result["warnings"] = warnings
                 notes = []
                 if cut:
                     notes.append(
@@ -311,6 +321,7 @@ class QueryToolsMixin:
                 # Determine which fields to fetch
                 fields_to_fetch = fields
                 files_left_out: List[str] = []
+                warnings: List[str] = []
                 use_smart_defaults = False
                 total_fields = None
                 field_selection_method = "explicit"
@@ -332,8 +343,9 @@ class QueryToolsMixin:
                     )
                     field_selection_method = "all"
                 else:
-                    # Specific fields requested
-                    logger.debug(f"Fetching specific fields for {model}: {fields}")
+                    # Specific fields requested; one the model lacks is left out (#204)
+                    fields_to_fetch, warnings = await drop_unknown_fields(connection, model, fields)
+                    fields = fields_to_fetch
 
                 # Read the record
                 records = await run_blocking(
@@ -373,7 +385,7 @@ class QueryToolsMixin:
                         note=FILES_LEFT_OUT_NOTE.format(names=", ".join(files_left_out)),
                     )
 
-                return RecordResult(record=record, metadata=metadata)
+                return RecordResult(record=record, metadata=metadata, warnings=warnings or None)
 
         except ValidationError:
             raise

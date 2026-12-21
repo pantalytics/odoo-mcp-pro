@@ -10,7 +10,7 @@ from __future__ import annotations
 import csv
 import io
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from mcp.types import ToolAnnotations
 
@@ -29,7 +29,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
-from .field_hints import domain_field_names, unknown_fields_hint
+from .field_hints import domain_field_names, drop_unknown_fields, unknown_fields_hint
 from .query import SEARCH_ANSWER_BUDGET
 
 
@@ -52,6 +52,12 @@ def rows_to_csv(header: List[str], rows: List[List[Any]]) -> str:
             cells.append(value)
         writer.writerow(cells)
     return buffer.getvalue()
+
+
+def _first_field(column: Tuple[str, str]) -> str:
+    """The field a column's Odoo path starts with ('' for '.id', always there)."""
+    path = column[1]
+    return "" if path.startswith(".") else path.split("/", 1)[0]
 
 
 class ExportToolsMixin:
@@ -96,6 +102,8 @@ class ExportToolsMixin:
                     'id' (or '.id') is the database id, 'partner_id/id' the
                     partner's. External ids are not exported: Odoo creates
                     missing ones during export, which writes to the database.
+                    A column whose first field the model does not have is left
+                    out and named in `warnings`.
                 domain: Odoo domain filter, same format as record_search.
                 order: Sort order, e.g. 'date_order desc, id'. Default 'id',
                     so pages do not overlap.
@@ -167,6 +175,13 @@ class ExportToolsMixin:
                 if not connection.is_authenticated:
                     raise ValidationError("Not authenticated with Odoo")
 
+                # A column whose first field the model lacks is left out (#204).
+                columns, warnings = await drop_unknown_fields(
+                    connection, model, list(zip(fields, paths, strict=True)), key=_first_field
+                )
+                fields = [column for column, _ in columns]
+                paths = [path for _, path in columns]
+
                 record_ids = await run_blocking(
                     connection,
                     connection.search,
@@ -210,6 +225,8 @@ class ExportToolsMixin:
                     "offset": offset,
                     "has_more": has_more,
                 }
+                if warnings:
+                    result["warnings"] = warnings
                 if cut:
                     result["message"] = (
                         f"Cut at {len(record_ids)} records to keep the answer readable. "

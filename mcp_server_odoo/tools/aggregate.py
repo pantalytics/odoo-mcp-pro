@@ -27,7 +27,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
-from .field_hints import domain_field_names, unknown_fields_hint
+from .field_hints import domain_field_names, drop_unknown_fields, unknown_fields_hint
 
 MAX_GROUPBY = 3
 # array_agg / recordset are left out: they return id lists, not compact totals.
@@ -102,7 +102,8 @@ class AggregateToolsMixin:
                     ['price_subtotal:sum', 'quantity:sum', 'partner_id:count_distinct'].
                     Functions: sum, avg, min, max, count, count_distinct,
                     bool_and, bool_or. The record count ('__count') is always
-                    included.
+                    included. A total over a field the model does not have is
+                    left out and named in `warnings`.
                 domain: Odoo domain filter, same format as record_search.
                 order: Sort groups by a groupby or aggregate spec, e.g.
                     'price_subtotal:sum desc' for a top-N list.
@@ -172,6 +173,16 @@ class AggregateToolsMixin:
                 if not connection.is_authenticated:
                     raise ValidationError("Not authenticated with Odoo")
 
+                # A total over a field the model lacks is left out (#204). A
+                # groupby is not: without it the totals would mean something else.
+                aggregates, warnings = await drop_unknown_fields(
+                    connection,
+                    model,
+                    aggregates,
+                    key=lambda spec: spec.split(":", 1)[0],
+                    keep_one=False,
+                )
+
                 # One extra group tells us whether another page exists.
                 groups = await run_blocking(
                     connection,
@@ -191,6 +202,7 @@ class AggregateToolsMixin:
                     "limit": limit,
                     "offset": offset,
                     "has_more": len(groups) > limit,
+                    "warnings": warnings or None,
                 }
 
         except ValidationError:

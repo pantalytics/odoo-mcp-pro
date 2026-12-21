@@ -32,6 +32,10 @@ class SearchResult(BaseModel):
     message: Optional[str] = Field(
         default=None, description="Why fewer records came back than the limit allows"
     )
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
+    )
 
 
 # --- Aggregate Records ---
@@ -50,6 +54,10 @@ class AggregateResult(BaseModel):
     limit: int = Field(description="Maximum groups returned per page")
     offset: int = Field(description="Number of groups skipped")
     has_more: bool = Field(description="True when more groups follow; raise offset to read them")
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
+    )
 
 
 # --- Export Records ---
@@ -66,6 +74,10 @@ class ExportResult(BaseModel):
     has_more: bool = Field(description="True when more records follow; raise offset to read them")
     message: Optional[str] = Field(
         default=None, description="Set when the page was cut short, with the offset to go on from"
+    )
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
     )
 
 
@@ -95,6 +107,10 @@ class RecordResult(BaseModel):
     metadata: Optional[FieldSelectionMetadata] = Field(
         default=None,
         description="Field selection metadata (present when using smart defaults)",
+    )
+    warnings: Optional[List[str]] = Field(
+        default=None,
+        description="Fields left out because the model has no such field, with close real names",
     )
 
 

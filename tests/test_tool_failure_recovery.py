@@ -108,22 +108,21 @@ class TestLegacyToolNames:
 
 class TestUnknownFieldHints:
     @pytest.mark.asyncio
-    async def test_search_names_every_unknown_field(self, handler, mock_connection, mock_app):
+    async def test_search_leaves_out_every_unknown_field(self, handler, mock_connection, mock_app):
         mock_connection.search_count.return_value = 1
         mock_connection.search.return_value = [1]
-        mock_connection.read.side_effect = INVALID
+        mock_connection.read.return_value = [{"id": 1, "name": "Desk"}]
         mock_connection.fields_get.return_value = SOL_FIELDS
 
-        with pytest.raises(ToolError) as err:
-            await mock_app._tools["record_search"](
-                model="sale.order.line", fields=["product_uom", "qty_ordered", "name"]
-            )
+        result = await mock_app._tools["record_search"](
+            model="sale.order.line", fields=["product_uom", "qty_ordered", "name"]
+        )
 
-        text = str(err.value)
-        assert "product_uom (did you mean product_uom_id" in text
-        assert "qty_ordered" in text
-        assert "name," not in text.split("Odoo said")[0]
-        assert "fields_get" in text
+        mock_connection.read.assert_called_once_with("sale.order.line", [1], ["name"])
+        text = " ".join(result.warnings)
+        assert "'product_uom'" in text and "did you mean product_uom_id" in text
+        assert "'qty_ordered'" in text
+        assert "'name'" not in text
 
     @pytest.mark.asyncio
     async def test_domain_field_is_checked_too(self, handler, mock_connection, mock_app):
@@ -155,7 +154,6 @@ class TestUnknownFieldHints:
 
         with pytest.raises(ToolError, match="Connection error"):
             await mock_app._tools["record_search"](model="sale.order.line", fields=["bogus"])
-        mock_connection.fields_get.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_record_get(self, handler, mock_connection, mock_app):
@@ -178,15 +176,21 @@ class TestUnknownFieldHints:
             )
 
     @pytest.mark.asyncio
-    async def test_record_export(self, handler, mock_connection, mock_app):
+    async def test_record_export_leaves_the_column_out(self, handler, mock_connection, mock_app):
         mock_connection.search.return_value = [1]
-        mock_connection.call_method.side_effect = INVALID
+        mock_connection.call_method.return_value = {"datas": [["1", "S001"]]}
         mock_connection.fields_get.return_value = SOL_FIELDS
 
-        with pytest.raises(ToolError, match="did you mean product_uom_id"):
-            await mock_app._tools["record_export"](
-                model="sale.order.line", fields=["product_uom/name", "id", "order_id/name"]
-            )
+        result = await mock_app._tools["record_export"](
+            model="sale.order.line", fields=["product_uom/name", "id", "order_id/name"]
+        )
+
+        assert mock_connection.call_method.call_args.kwargs["fields_to_export"] == [
+            ".id",
+            "order_id/name",
+        ]
+        assert result.csv.splitlines()[0] == "id,order_id/name"
+        assert "did you mean product_uom_id" in result.warnings[0]
 
     def test_domain_field_names_skip_operators(self):
         domain = ["|", ["partner_id.name", "ilike", "a"], ("state", "=", "sale"), "!"]
