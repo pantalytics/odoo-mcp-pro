@@ -401,6 +401,9 @@ class BinaryFieldResult(BaseModel):
         description="Binary field actually written (may differ from the requested field)"
     )
     size_bytes: int = Field(description="Size of the uploaded bytes (before base64 encoding)")
+    sha256: Optional[str] = Field(
+        default=None, description="SHA-256 of the bytes written, base64url without padding"
+    )
     url: str = Field(description="Direct URL to the record in Odoo web interface")
     message: str = Field(description="Human-readable success or warning message")
 
