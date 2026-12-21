@@ -11,6 +11,24 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-21
+
+### Changed
+- Large uploads (ADR 0005) run on the shared `odoo-open-file-upload` library
+  (MIT, also used by odoo-open-migrate): its SigV4 and bucket client, upload
+  tokens, the upload page's signer, the ranged zip reader and the drop zone
+  with Uppy 6.0.9 vendored. This package's own copies are gone (its Python is
+  about 480 lines shorter, and the vendored Uppy, its build script and the
+  spike went with them); the batches, `file_batch_list`, `batch_file`, `via` and the caps stay
+  here. The settings, `upload_store`, `upload_route` and
+  `s3_sign.S3Settings` are unchanged for whoever embeds the server.
+- Upload links are the library's tokens. A batch opened before upgrading
+  shows "expired" afterwards; the user asks for a new link.
+- A multipart upload's size is measured when it completes (and aborted when
+  over the cap) instead of every part URL signing its length. Refusals on the
+  upload page are said in the page's own words.
+- The access log redacts the whole upload token, dots included.
+
 ## [4.11.0] - 2026-12-21
 
 ### Added

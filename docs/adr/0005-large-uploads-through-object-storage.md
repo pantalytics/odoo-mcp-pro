@@ -162,3 +162,41 @@ zip's members list and read by range.
 
 Not yet measured: the browser against Hetzner (CORS with the signed
 `content-length`), and the spike's claim 1b.
+
+## Update: the shared library (Unreleased)
+
+The generic half moved to `odoo-open-file-upload` (MIT, public), which
+odoo-open-migrate uses for its backup uploads too, so there is one copy:
+SigV4 and the bucket client (`Bucket`, urllib, still no boto3), the upload
+tokens, the page's signer (`Signer`, Uppy's six requests), the ranged zip
+reader (`zip_ranged`), the drop zone (`upload.js` and Uppy 6.0.9, vendored
+there) and the real-bucket spike (`scripts/spikes/object_storage_uploads/` in
+that repository). Gone from here: `object_storage.py`, the signing in
+`s3_sign.py` (only `S3Settings` stays, the admin imports it), the token
+sealing in `upload_tokens.py`, `upload_s3_routes.py`'s own signing,
+`static/uppy/`, `scripts/vendor_uppy.sh` and the spike.
+
+What stays here is the MCP layer: `S3UploadStore`, batches as the AI works
+through them (`file_batch_list`, `batch_file`, `via`, used markers, twins'
+names), `SignedBytes` and the zip-only rule for files over 25 MB (in
+`BatchSigner`, a subclass of the library's `Signer`), the page's text and
+look, and the access-log redaction. The admin still calls the same three
+functions.
+
+Decisions that changed with it:
+
+- **The token** is the library's `v1.<payload>.<signature>`, this package's
+  fields (kind, call, files) in its signed `extra`. The secret is derived as
+  before, under the same label; but a token from before the change does not
+  verify, so a batch opened before the deploy shows "expired" and the user is
+  given a new link. The access-log redaction matches the dots.
+- **Sizes**: a key is `<id>/<name>`, no longer `<id>.<size>/<name>`. A single
+  PUT still signs its `content-length`. A part URL no longer does; instead
+  `complete` measures the parts (ListParts) and aborts an upload over the
+  cap, and `SignedBytes` still counts what was signed for. `incomplete` is no
+  longer a listing state: S3 shows an object only once its upload completed.
+- **Signing routes** are the library's six (`put`, `create`, `part`, `list`,
+  `complete`, `abort`); `parts` became `list`, and `delete` (a finished file
+  removed on the page) is no longer signed. Refusals are reason words
+  (`too_large`, `over_budget`, `expired`, ...), which the page turns into
+  sentences.

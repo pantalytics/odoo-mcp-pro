@@ -33,6 +33,7 @@ ADMIN_IMPORTS = [
     ("mcp_server_odoo.upload_s3", "S3UploadStore"),
     ("mcp_server_odoo.upload_s3", "upload_store"),
     ("mcp_server_odoo.config", "load_upload_s3_settings"),
+    # S3Settings stays here although the signing moved to odoo-open-file-upload.
     ("mcp_server_odoo.s3_sign", "S3Settings"),
     ("mcp_server_odoo.exceptions", "BLOCKED"),
     ("mcp_server_odoo.exceptions", "OdooConnectionError"),
@@ -77,6 +78,36 @@ def test_upload_store_takes_the_settings_admin_passes():
 
     params = inspect.signature(upload_store).parameters
     assert list(params) == ["public_url", "settings"]
+
+
+def test_the_bucket_store_is_what_admin_builds_and_mounts():
+    """Admin: upload_store(public_url, load_upload_s3_settings()), then
+    asgi_app.routes.insert(0, upload_route(store)): one Route, built from the
+    five settings, a partial setting a ValueError naming what is missing. The
+    signing underneath is odoo-open-file-upload's; none of that reaches admin."""
+    from starlette.routing import Route
+
+    from mcp_server_odoo.config import UPLOAD_S3_VARS, load_upload_s3_settings
+    from mcp_server_odoo.s3_sign import S3Settings
+    from mcp_server_odoo.upload_s3 import S3UploadStore, upload_store
+    from mcp_server_odoo.uploads import upload_route
+
+    env = dict(
+        zip(
+            UPLOAD_S3_VARS.values(),
+            ["https://fsn1.example.com", "fsn1", "b", "k", "s"],
+            strict=True,
+        )
+    )
+    settings = load_upload_s3_settings(env)
+    assert isinstance(settings, S3Settings)
+    assert settings == S3Settings("https://fsn1.example.com", "fsn1", "b", "k", "s")
+    store = upload_store("https://mcp.example.com", settings)
+    assert isinstance(store, S3UploadStore)
+    route = upload_route(store)
+    assert isinstance(route, Route) and route.path == "/uploads/{token}{rest:path}"
+    with pytest.raises(ValueError, match="missing"):
+        load_upload_s3_settings({k: v for k, v in env.items() if "SECRET" not in k})
 
 
 def test_streamable_http_options():

@@ -2,7 +2,9 @@
 
 ADR 0005: the server only signs; bytes go to the bucket on presigned URLs;
 state lives in the token, so a second store (a restart) picks up where the
-first left off; a zip is read by range; used files leave the bucket.
+first left off; a zip is read by range; used files leave the bucket. The
+bucket client, tokens, signer and zip reader are odoo-open-file-upload's;
+what is tested here is how this package puts them together, and its caps.
 """
 
 import io
@@ -11,7 +13,6 @@ import zipfile
 import pytest
 
 from mcp_server_odoo.downloads import sha256_digest
-from mcp_server_odoo.object_storage import S3Client
 from mcp_server_odoo.upload_s3 import PART_BYTES, S3UploadStore, upload_store
 from mcp_server_odoo.uploads import UploadRefused, UploadStore
 from tests.helpers.fake_s3 import SETTINGS, FakeS3
@@ -22,7 +23,7 @@ URL = "https://mcp.example.com"
 
 def _store(fake=None, **kw):
     fake = fake or FakeS3()
-    store = S3UploadStore(URL, SETTINGS, client=S3Client(SETTINGS, transport=fake.transport), **kw)
+    store = S3UploadStore(URL, SETTINGS, bucket=fake.bucket(), **kw)
     return store, fake
 
 
@@ -83,25 +84,37 @@ def test_asks_count_against_the_caps():
     store.ask("bob", "c3", [_file(b"a" * 600)])
 
 
-def _drop(store, fake, batch, name, data, ref=None):
+def sign(store, batch, operation, body):
+    """One signing call of the upload page; the answer, or raise with the refusal."""
+    status, answer = store.signer.handle(operation, batch, body)
+    if status != 200:
+        raise Refused(status, answer)
+    return answer
+
+
+class Refused(Exception):
+    def __init__(self, status, answer):
+        super().__init__(f"{status} {answer}")
+        self.status, self.reason, self.detail = status, answer["error"], answer.get("detail", "")
+
+
+def _drop(store, fake, batch, name, data):
     """What the upload page does for one file: sign, then send to the bucket."""
-    payload = store.page_payload(batch)
-    store.seed(payload)
-    body = {"key": ref or f"run-1/{name}", "name": name, "size": len(data)}
+    body = {"name": name, "type": "application/octet-stream", "size": len(data)}
     if len(data) <= PART_BYTES:
-        signed = store.sign(payload, "put", body)
+        signed = sign(store, batch, "put", body)
         assert fake.send("PUT", signed["url"], data).status_code == 200
         return signed["key"]
-    created = store.sign(payload, "create", body)
+    created = sign(store, batch, "create", body)
     response = fake.send("POST", created["url"])
     upload_id = response.text.split("<UploadId>")[1].split("<")[0]
     key = created["key"]
     parts = []
     for n, start in enumerate(range(0, len(data), PART_BYTES), start=1):
-        signed = store.sign(payload, "part", {"key": key, "uploadId": upload_id, "partNumber": n})
+        signed = sign(store, batch, "part", {"key": key, "uploadId": upload_id, "partNumber": n})
         assert fake.send("PUT", signed["url"], data[start : start + PART_BYTES]).status_code == 200
         parts.append(n)
-    done = store.sign(payload, "complete", {"key": key, "uploadId": upload_id})
+    done = sign(store, batch, "complete", {"key": key, "uploadId": upload_id})
     xml = "".join(f"<Part><PartNumber>{n}</PartNumber><ETag>e</ETag></Part>" for n in parts)
     body = f"<CompleteMultipartUpload>{xml}</CompleteMultipartUpload>".encode()
     assert fake.send("POST", done["url"], body).status_code == 200
@@ -138,7 +151,7 @@ async def test_a_batch_of_many_files_and_a_zip_is_listed_and_used_one_by_one():
     photos = {f"photos/SKU-{i}.jpg": bytes([i]) * (1000 + i) for i in range(3)}
     archive = _zip(photos)
     _drop(store, fake, batch, "a.pdf", PDF)
-    _drop(store, fake, batch, "a.pdf", PDF + b"2", ref="run-1/other/a.pdf")
+    _drop(store, fake, batch, "a.pdf", PDF + b"2")
     _drop(store, fake, batch, "images.zip", archive)
     with pytest.raises(UploadRefused, match="file_batch_list"):
         await store.take_received(batch, "alice", "call")
@@ -195,52 +208,84 @@ async def test_a_large_zip_goes_up_in_parts_and_is_read_by_range():
 
 
 def test_the_page_signs_only_inside_its_own_batch():
-    store, _ = _store()
+    store, fake = _store()
     batch, _ = store.ask_page("alice", "call")
     other, _ = store.ask_page("bob", "call")
-    payload = store.page_payload(batch)
-    key = store.sign(payload, "put", {"key": "r/a.pdf", "name": "a.pdf", "size": 10})["key"]
-    foreign = store.sign(store.page_payload(other), "put", {"key": "r/b", "name": "b", "size": 1})
-    with pytest.raises(UploadRefused, match="not part of this upload"):
-        store.sign(payload, "part", {"key": foreign["key"], "uploadId": "u", "partNumber": 1})
-    with pytest.raises(UploadRefused, match="not part"):
-        store.sign(payload, "complete", {"key": "uploads/x/y/z.1/a", "uploadId": "u"})
-    with pytest.raises(UploadRefused, match="part number"):
-        store.sign(payload, "part", {"key": key, "uploadId": "u", "partNumber": 2})
-    with pytest.raises(UploadRefused, match="Unknown"):
-        store.sign(payload, "rename", {"key": key, "uploadId": "u"})
-    with pytest.raises(UploadRefused, match="size"):
-        store.sign(payload, "put", {"key": "r/c", "name": "c"})
+    key = sign(store, batch, "put", {"name": "a.pdf", "size": 10})["key"]
+    assert key.startswith(store.page_payload(batch).prefix) and key.endswith("/a.pdf")
+    foreign = sign(store, other, "put", {"name": "b", "size": 1})["key"]
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "part", {"key": foreign, "uploadId": "u", "partNumber": 1})
+    assert (e.value.status, e.value.reason) == (403, "bad_key")
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "complete", {"key": "uploads/x/y/z/a", "uploadId": "u"})
+    assert e.value.reason == "bad_key"
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "rename", {"key": key, "uploadId": "u"})
+    assert (e.value.status, e.value.reason) == (404, "unknown_operation")
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "put", {"name": "c"})
+    assert e.value.reason == "bad_request"
 
 
-def test_part_urls_carry_each_parts_own_length():
+def test_only_a_page_token_signs():
     store, _ = _store()
+    state, _ = store.ask("alice", "c", [_file()])
+    with pytest.raises(Refused) as e:
+        sign(store, state, "put", {"name": "a.pdf", "size": 10})
+    assert (e.value.status, e.value.reason) == (401, "malformed")
+    batch, _ = store.ask_page("alice", "c")
+    with pytest.raises(UploadRefused, match="expired"):
+        store._open(batch, "s", "alice")  # and a page token is no state
+
+
+def test_a_size_bound_put_and_a_part_go_to_the_bucket_signed():
+    store, fake = _store()
     batch, _ = store.ask_page("alice", "call")
-    payload = store.page_payload(batch)
-    size = 2 * PART_BYTES + 7
-    key = store.sign(payload, "create", {"key": "r/x.zip", "name": "x.zip", "size": size})["key"]
-    from urllib.parse import parse_qs, urlsplit
-
-    def length(n):
-        url = store.sign(payload, "part", {"key": key, "uploadId": "u", "partNumber": n})["url"]
-        return parse_qs(urlsplit(url).query)["X-Amz-SignedHeaders"][0]
-
-    assert length(1) == length(3) == "content-length;host"
-    with pytest.raises(UploadRefused):
-        store.sign(payload, "part", {"key": key, "uploadId": "u", "partNumber": 4})
+    signed = sign(store, batch, "put", {"name": "a.pdf", "size": len(PDF)})
+    assert fake.send("PUT", signed["url"], PDF + b"x").status_code == 403  # wrong size
+    assert fake.send("PUT", signed["url"], PDF).status_code == 200
+    assert fake.objects[signed["key"]] == PDF
 
 
 def test_sizes_are_capped_per_file_and_per_batch():
     store, _ = _store(max_batch_bytes=60 * 1024 * 1024)
     batch, _ = store.ask_page("alice", "call")
-    payload = store.page_payload(batch)
-    with pytest.raises(UploadRefused, match="only a zip"):
-        store.sign(payload, "put", {"key": "r/a.pdf", "name": "a.pdf", "size": 26 * 1024 * 1024})
-    store.sign(payload, "create", {"key": "r/a.zip", "name": "a.zip", "size": 40 * 1024 * 1024})
-    with pytest.raises(UploadRefused, match="over its"):
-        store.sign(payload, "create", {"key": "r/b.zip", "name": "b.zip", "size": 30 * 1024 * 1024})
-    with pytest.raises(UploadRefused, match="over 60 MB"):
-        store.sign(payload, "create", {"key": "r/c.zip", "name": "c.zip", "size": 61 * 1024 * 1024})
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "put", {"name": "a.pdf", "size": 26 * 1024 * 1024})
+    assert (e.value.status, e.value.reason) == (413, "too_large")
+    assert "only a zip" in e.value.detail
+    sign(store, batch, "create", {"name": "a.zip", "size": 40 * 1024 * 1024})
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "create", {"name": "b.zip", "size": 30 * 1024 * 1024})
+    assert e.value.reason == "over_budget" and "over its" in e.value.detail
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "create", {"name": "c.zip", "size": 61 * 1024 * 1024})
+    assert e.value.reason == "too_large"
+
+
+def test_an_aborted_upload_gives_its_bytes_back():
+    store, fake = _store(max_batch_bytes=60 * 1024 * 1024)
+    batch, _ = store.ask_page("alice", "call")
+    created = sign(store, batch, "create", {"name": "a.zip", "size": 40 * 1024 * 1024})
+    sign(store, batch, "abort", {"key": created["key"], "uploadId": "u"})
+    sign(store, batch, "create", {"name": "b.zip", "size": 40 * 1024 * 1024})
+
+
+def test_complete_measures_the_parts_and_aborts_an_upload_over_the_cap():
+    store, fake = _store(max_batch_bytes=12 * 1024 * 1024)
+    batch, _ = store.ask_page("alice", "call")
+    created = sign(store, batch, "create", {"name": "a.zip", "size": 9 * 1024 * 1024})
+    upload_id = fake.send("POST", created["url"]).text.split("<UploadId>")[1].split("<")[0]
+    for n in (1, 2):  # parts are not size-bound: what arrived is measured instead
+        url = sign(
+            store, batch, "part", {"key": created["key"], "uploadId": upload_id, "partNumber": n}
+        )["url"]
+        fake.send("PUT", url, b"p" * (7 * 1024 * 1024))
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "complete", {"key": created["key"], "uploadId": upload_id})
+    assert e.value.reason in ("too_large", "over_budget")
+    assert upload_id not in fake.uploads  # aborted
 
 
 def test_an_expired_batch_signs_nothing():
@@ -250,6 +295,9 @@ def test_an_expired_batch_signs_nothing():
     now[0] += 61
     with pytest.raises(UploadRefused, match="expired"):
         store.page_payload(batch)
+    with pytest.raises(Refused) as e:
+        sign(store, batch, "put", {"name": "a.pdf", "size": 10})
+    assert (e.value.status, e.value.reason) == (401, "expired")
 
 
 def test_a_restart_counts_the_batch_again_from_the_bucket():
@@ -257,10 +305,20 @@ def test_a_restart_counts_the_batch_again_from_the_bucket():
     batch, _ = store.ask_page("alice", "call")
     _drop(store, fake, batch, "a.zip", b"z" * (20 * 1024 * 1024))
     again, _ = _store(fake, max_batch_bytes=30 * 1024 * 1024)
-    payload = again.page_payload(batch)
-    again.seed(payload)
-    with pytest.raises(UploadRefused, match="over its"):
-        again.sign(payload, "create", {"key": "r/b.zip", "name": "b.zip", "size": 20 * 1024 * 1024})
+    with pytest.raises(Refused) as e:
+        sign(again, batch, "create", {"name": "b.zip", "size": 20 * 1024 * 1024})
+    assert e.value.reason == "over_budget"
+
+
+def test_the_token_secret_keeps_its_label():
+    """Rotating it would end every open batch; it is derived as it always was."""
+    import hashlib
+    import hmac
+
+    from mcp_server_odoo.upload_tokens import token_secret
+
+    want = hmac.new(b"k", b"odoo-mcp-pro upload tokens v1", hashlib.sha256).digest()
+    assert token_secret("k") == want
 
 
 @pytest.mark.asyncio

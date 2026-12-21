@@ -256,7 +256,9 @@ def download_route(store: DownloadStore) -> Route:
     return Route(DOWNLOAD_PATH, serve, methods=["GET", "HEAD"], name="download")
 
 
-_TOKEN_IN_PATH = re.compile(r"(/(?:downloads|uploads)/)[A-Za-z0-9_-]+")
+# An upload token is the shared library's ``v1.<payload>.<signature>``: the
+# dots are part of it, so the whole token goes, not only its ``v1``.
+_TOKEN_IN_PATH = re.compile(r"(/(?:downloads|uploads)/)[A-Za-z0-9_.-]+")
 
 
 class _RedactTokens(logging.Filter):

@@ -2,37 +2,38 @@
 # SPDX-FileCopyrightText: 2025-2026 Pantalytics B.V.
 """What an object-storage upload remembers, and where it keeps it (ADR 0005).
 
-Decision 5: state lives in the token, not in the process. A token is a
-small JSON payload (whose upload, which key prefix, until when) with an
-HMAC behind it, so a restart or a blue-green swap loses nothing: the next
-process checks the same token with the same secret and finds the same
-objects in the bucket. The secret is derived from the bucket's own secret
-key, the one secret every process of a deployment already shares; rotating
-that key ends every open batch, which is what rotating a key should do.
+Decision 5: state lives in the token, not in the process. The token is the
+shared library's (``odoo_open_file_upload.tokens``): owner, key prefix,
+expiry and the batch's byte budget, signed with HMAC-SHA256, plus this
+package's own fields in its ``extra`` (the kind, and for a files-extension
+state the call and its files). A restart or a blue-green swap loses nothing:
+the next process checks the same token with the same secret and finds the
+same objects in the bucket. The secret is derived from the bucket's own
+secret key, the one secret every process of a deployment already shares;
+rotating that key ends every open batch, which is what rotating a key
+should do.
 
-``SignedBytes`` is the one thing kept in memory: the caps, counted on bytes
-signed for (ADR "Limits"). Losing it on a restart loses no upload, only the
-count, and a batch is counted again from the bucket the first time it is
-seen after one.
+What is MCP-specific stays here: who an upload belongs to as it appears in a
+key, where a batch lives, the key of a files-extension file, the marker of a
+used zip member, and ``SignedBytes``, the caps counted on bytes signed for
+(ADR "Limits"). Losing that count on a restart loses no upload, and a batch
+is counted again from the bucket the first time it is seen after one.
 """
 
 from __future__ import annotations
 
-import base64
 import hashlib
 import hmac
-import json
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Iterable, Optional, Tuple
+from typing import Callable, Dict, Iterable, Optional, Tuple
 
-from .uploads import UploadRefused
+from odoo_open_file_upload.signer import safe_name
 
-MAC_BYTES = 24
 KEY_ROOT = "uploads/"
 USED_DIR = "_used/"
-_FILE_KEY = re.compile(r"^([0-9a-z]{1,32})\.(\d{1,12})/([^/]+)$")
+_FILE_KEY = re.compile(r"^([0-9a-f]{16})/([^/]+)$")
 
 
 def token_secret(bucket_secret_key: str) -> bytes:
@@ -47,71 +48,24 @@ def owner_id(subject: str) -> str:
     return hashlib.sha256(subject.encode("utf-8")).hexdigest()[:24]
 
 
-def _b64(data: bytes) -> str:
-    return base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
-
-
-def seal(secret: bytes, payload: Dict[str, Any]) -> str:
-    """Payload and MAC as one URL-safe string (``[A-Za-z0-9_-]``, which the
-    access log's token redaction matches whole)."""
-    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
-    mac = hmac.new(secret, raw, hashlib.sha256).digest()[:MAC_BYTES]
-    return _b64(raw + mac)
-
-
-def unseal(secret: bytes, token: str, kind: str, now: float) -> Dict[str, Any]:
-    """The payload of a token this server made for ``kind``, still valid.
-
-    Anything else, tampered, expired or of another kind, is one refusal: a
-    caller learns nothing from the difference.
-    """
-    gone = UploadRefused("This upload has expired or does not exist; call the tool again")
-    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,4096}", token):
-        raise gone
-    try:
-        blob = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
-    except ValueError:
-        raise gone from None
-    raw, mac = blob[:-MAC_BYTES], blob[-MAC_BYTES:]
-    expected = hmac.new(secret, raw, hashlib.sha256).digest()[:MAC_BYTES]
-    if not hmac.compare_digest(mac, expected):
-        raise gone
-    try:
-        payload = json.loads(raw)
-    except ValueError:
-        raise gone from None
-    if not isinstance(payload, dict) or payload.get("k") != kind:
-        raise gone
-    if not isinstance(payload.get("e"), (int, float)) or payload["e"] <= now:
-        raise gone
-    return payload
-
-
-def batch_prefix(payload: Dict[str, Any]) -> str:
+def batch_prefix(owner: str, batch: str) -> str:
     """Every object of one upload lives below this, and nothing else does."""
-    return f"{KEY_ROOT}{payload['o']}/{payload['b']}/"
+    return f"{KEY_ROOT}{owner}/{batch}/"
 
 
-def safe_file_name(name: str) -> str:
-    """A file's own name for a key: no folders, no control characters."""
-    base = re.split(r"[/\\]", str(name or ""))[-1]
-    cleaned = "".join(c for c in base if ord(c) >= 32 and c != "\x7f").strip().lstrip(".")
-    return cleaned[:200] or "file"
-
-
-def file_key(prefix: str, ref: str, size: int, name: str) -> str:
-    """``<prefix><id>.<size>/<name>``. The size is in the key so that a part
-    or a listing can be checked against what was signed for, statelessly."""
+def file_key(prefix: str, ref: str, name: str) -> str:
+    """``<prefix><id>/<name>``, the shape the library's signer gives a dropped
+    file too; ``ref`` (a files-extension file id) makes the id repeatable."""
     fid = hashlib.sha256(ref.encode("utf-8")).hexdigest()[:16]
-    return f"{prefix}{fid}.{int(size)}/{safe_file_name(name)}"
+    return f"{prefix}{fid}/{safe_name(name)}"
 
 
-def parse_file_key(prefix: str, key: str) -> Optional[Tuple[int, str]]:
-    """(declared size, name) of a file key below ``prefix``, else None."""
+def parse_file_key(prefix: str, key: str) -> Optional[Tuple[str, str]]:
+    """(id, name) of a file key below ``prefix``, else None (a marker, say)."""
     if not key.startswith(prefix):
         return None
     match = _FILE_KEY.match(key[len(prefix) :])
-    return (int(match.group(2)), match.group(3)) if match else None
+    return (match.group(1), match.group(2)) if match else None
 
 
 def used_marker(prefix: str, name: str) -> str:
