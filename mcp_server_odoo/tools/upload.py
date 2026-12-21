@@ -68,9 +68,11 @@ def upload_link(state_id: str, target: Dict[str, Any], file: Dict[str, Any]) -> 
     mime = target["headers"]["Content-Type"]
     # Nothing from the file's description goes into the command unquoted: a
     # name can come from an email, and the agent runs this in a shell.
+    # Every header of the target goes along: a bucket's URL signs some of
+    # them (x-amz-acl) and refuses a PUT without them.
+    headers = " ".join(f"-H {shlex.quote(f'{k}: {v}')}" for k, v in target["headers"].items())
     curl = (
-        f"curl -sS --fail -X PUT --data-binary @PATH_TO_FILE "
-        f"-H {shlex.quote('Content-Type: ' + mime)} {shlex.quote(target['url'])}"
+        f"curl -sS --fail -X PUT --data-binary @PATH_TO_FILE {headers} {shlex.quote(target['url'])}"
     )
     message = (
         f"Nothing is written yet. Upload the file's bytes ({file['size']} bytes exactly) "
@@ -87,6 +89,7 @@ def upload_link(state_id: str, target: Dict[str, Any], file: Dict[str, Any]) -> 
             "upload_url": target["url"],
             "upload_method": "PUT",
             "content_type": mime,
+            "upload_headers": dict(target["headers"]),
             "upload_id": state_id,
             "curl": curl,
             "message": message,

@@ -11,6 +11,18 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.12.2] - 2026-12-21
+
+### Security
+- `odoo-open-file-upload` 0.1.2 (`>=0.1.2,<0.2`): every upload into the bucket
+  is private. The library signs `x-amz-acl: private` into each presigned PUT and
+  multipart start, so a request that leaves it out or asks for `public-read` is
+  refused. Before, a client could add `x-amz-acl: public-read` to a PUT and make
+  its file readable by anyone.
+- `file_upload`'s targets (the files extension) carry `x-amz-acl: private` next to
+  `Content-Type`, and the curl a client without the extension runs sends every
+  header of the target (`upload_headers` in the structured result).
+
 ## [4.12.1] - 2026-12-21
 
 ### Changed

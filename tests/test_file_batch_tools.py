@@ -52,7 +52,7 @@ def _setup(bucket=True):
 def _drop(store, fake, batch, name, data):
     status, signed = store.signer.handle("put", batch, {"name": name, "size": len(data)})
     assert status == 200, signed
-    assert fake.send("PUT", signed["url"], data).status_code == 200
+    assert fake.send("PUT", signed["url"], data, signed["headers"]).status_code == 200
 
 
 def _zip(members):
