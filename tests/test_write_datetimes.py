@@ -116,3 +116,44 @@ async def test_unknown_field_types_go_as_given_when_fields_cannot_be_read(handle
     connection.fields_get.side_effect = RuntimeError("down")
     await handler._handle_create_records_tool("project.task", [dict(ISO)])
     assert connection.create_bulk.call_args.args[1] == [ISO]
+
+
+PO_FIELDS = {
+    "date_order": {"type": "datetime"},
+    "order_line": {"type": "one2many", "relation": "purchase.order.line"},
+    "tag_ids": {"type": "many2many", "relation": "res.partner.category"},
+}
+POL_FIELDS = {
+    "name": {"type": "char"},
+    "date_planned": {"type": "datetime"},
+}
+
+
+@pytest.mark.asyncio
+async def test_dates_inside_line_commands_are_converted(handler, connection):
+    connection.fields_get.side_effect = lambda model, *a, **k: {
+        "purchase.order": PO_FIELDS,
+        "purchase.order.line": POL_FIELDS,
+    }.get(model, {})
+
+    await handler._handle_create_record_tool(
+        "purchase.order",
+        {
+            "date_order": "2026-12-17T09:00:00Z",
+            "order_line": [
+                [0, 0, {"name": "Desk", "date_planned": "2026-12-20T10:00:00+01:00"}],
+                (1, 5, {"date_planned": "2026-12-21T08:00:00Z"}),
+                [4, 6, 0],
+            ],
+            "tag_ids": [[6, 0, [1, 2]]],
+        },
+    )
+
+    sent = connection.create.call_args.args[1]
+    assert sent["date_order"] == "2026-12-17 09:00:00"
+    assert sent["order_line"] == [
+        [0, 0, {"name": "Desk", "date_planned": "2026-12-20 09:00:00"}],
+        [1, 5, {"date_planned": "2026-12-21 08:00:00"}],
+        [4, 6, 0],
+    ]
+    assert sent["tag_ids"] == [[6, 0, [1, 2]]]

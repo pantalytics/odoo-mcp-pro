@@ -130,3 +130,38 @@ async def test_fields_unreadable_means_everything_goes_to_odoo(handler, mock_con
     await mock_app._tools["record_get"](model="sale.order", record_id=3, fields=["whatever"])
 
     mock_connection.read.assert_called_once_with("sale.order", [3], ["whatever"])
+
+
+@pytest.mark.asyncio
+async def test_order_on_a_dropped_total_is_left_out(handler, mock_connection, mock_app):
+    mock_connection.fields_get.return_value = ORDER_FIELDS
+    mock_connection.read_group.return_value = [{"__count": 4}]
+
+    result = await mock_app._tools["record_aggregate"](
+        model="sale.order", aggregates=["amount_totl:sum"], order="amount_totl desc"
+    )
+
+    call = mock_connection.read_group.call_args
+    assert call.args[3] == []
+    assert call.kwargs["order"] is None
+    text = " ".join(result.warnings)
+    assert "'amount_totl'" in text and "did you mean amount_total" in text
+    assert "Left out order 'amount_totl'" in text
+
+
+@pytest.mark.asyncio
+async def test_order_on_a_kept_total_is_normalized(handler, mock_connection, mock_app):
+    mock_connection.fields_get.return_value = ORDER_FIELDS
+    mock_connection.read_group.return_value = []
+
+    result = await mock_app._tools["record_aggregate"](
+        model="sale.order",
+        groupby=["partner_id"],
+        aggregates=["amount_total:sum", "amount_x:sum"],
+        order="amount_total desc, count",
+    )
+
+    assert mock_connection.read_group.call_args.kwargs["order"] == (
+        "amount_total:sum desc, __count"
+    )
+    assert len(result.warnings) == 1

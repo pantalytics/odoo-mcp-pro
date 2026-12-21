@@ -28,7 +28,16 @@ from ._common import (
 from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
 from .write_changes import changes_since, snapshot
-from .write_values import lang_context, merge_properties, prepare_values
+from .write_values import group_by_merged, lang_context, merge_properties, prepare_values
+
+
+def partly_written(model: str, written: List[int], ids: List[int], exc: Exception):
+    """The error for a records_update that stopped after some groups were saved."""
+    rest = [rid for rid in ids if rid not in written]
+    return ValidationError(
+        f"{model} record(s) {written} were updated, {rest} were not: "
+        f"{ErrorSanitizer.sanitize_message(str(exc))}. Resend only {rest}."
+    )
 
 
 class BulkToolsMixin:
@@ -239,14 +248,26 @@ class BulkToolsMixin:
                 context = await write_company_context(connection, model, record_ids, values)
                 context = lang_context(context, lang)
                 taken = await snapshot(connection, model, record_ids, values, context)
-                # A partial properties value is merged per record (#255), so
-                # those records are written one by one.
+                # A partial properties value is merged per record (#255); the
+                # records that end up with the same value are written together.
                 merged = await merge_properties(connection, model, record_ids, values)
-                for ids in [[rid] for rid in record_ids] if merged else [record_ids]:
+                groups = (
+                    group_by_merged(model, record_ids, merged)
+                    if merged is not None
+                    else [record_ids]
+                )
+                written: List[int] = []
+                for ids in groups:
                     vals = {**values, **(merged or {}).get(ids[0], {})}
-                    await run_blocking(
-                        connection, connection.write, model, ids, vals, context=context
-                    )
+                    try:
+                        await run_blocking(
+                            connection, connection.write, model, ids, vals, context=context
+                        )
+                    except Exception as e:
+                        if not written:
+                            raise
+                        raise partly_written(model, written, record_ids, e) from e
+                    written += ids
                 extra, note = await changes_since(connection, model, record_ids, taken)
 
                 return {

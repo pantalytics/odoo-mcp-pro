@@ -17,9 +17,10 @@ full list of definitions goes back, the way Odoo's own web client writes it.
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from ..error_handling import ValidationError
 from ._common import run_blocking
@@ -60,15 +61,57 @@ def as_odoo_date(value: Any) -> Any:
     return value if parsed is None else parsed.date().isoformat()
 
 
-def normalize_temporal(fields: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
-    """A copy of `values` with date and datetime values in the form Odoo takes."""
+# How deep x2many commands are followed (order lines, and their own lines).
+_MAX_DEPTH = 3
+
+
+def normalize_temporal(
+    fields: Dict[str, Any],
+    values: Dict[str, Any],
+    fields_of: Optional[Callable[[str], Dict[str, Any]]] = None,
+    depth: int = 0,
+) -> Dict[str, Any]:
+    """A copy of `values` with date and datetime values in the form Odoo takes.
+
+    With `fields_of` (model -> fields_get), the values inside one2many and
+    many2many create (0, _, vals) and update (1, id, vals) commands are
+    converted too, with the linked model's fields.
+    """
     out = dict(values)
     for name, value in values.items():
-        kind = (fields.get(name) or {}).get("type")
+        info = fields.get(name) or {}
+        kind = info.get("type")
         if kind == "datetime":
             out[name] = as_odoo_datetime(value)
         elif kind == "date":
             out[name] = as_odoo_date(value)
+        elif (
+            kind in ("one2many", "many2many")
+            and fields_of is not None
+            and depth < _MAX_DEPTH
+            and info.get("relation")
+            and isinstance(value, (list, tuple))
+        ):
+            out[name] = _normalize_commands(value, info["relation"], fields_of, depth + 1)
+    return out
+
+
+def _normalize_commands(
+    commands: Any, relation: str, fields_of: Callable[[str], Dict[str, Any]], depth: int
+) -> list:
+    out = []
+    for command in commands:
+        if (
+            isinstance(command, (list, tuple))
+            and len(command) == 3
+            and command[0] in (0, 1)
+            and isinstance(command[2], dict)
+        ):
+            sub = fields_of(relation)
+            vals = normalize_temporal(sub, command[2], fields_of, depth) if sub else command[2]
+            out.append([command[0], command[1], vals])
+        else:
+            out.append(command)
     return out
 
 
@@ -80,6 +123,19 @@ def _fields_or_empty(connection: Any, model: str) -> Dict[str, Any]:
     return fields if isinstance(fields, dict) else {}
 
 
+def _normalize_all(connection: Any, model: str, vals_list: List[dict]) -> List[dict]:
+    fields = _fields_or_empty(connection, model)
+    if not fields:
+        return vals_list
+
+    def fields_of(name: str) -> Dict[str, Any]:
+        return _fields_or_empty(connection, name)
+
+    return [
+        normalize_temporal(fields, v, fields_of) if isinstance(v, dict) else v for v in vals_list
+    ]
+
+
 async def prepare_values(connection: Any, model: str, vals_list: List[dict]) -> List[dict]:
     """`vals_list` with dates and datetimes converted, off the event loop.
 
@@ -87,19 +143,39 @@ async def prepare_values(connection: Any, model: str, vals_list: List[dict]) -> 
     """
     if not any(isinstance(vals, dict) and vals for vals in vals_list):
         return vals_list
-    fields = await run_blocking(connection, _fields_or_empty, connection, model)
-    if not fields:
-        return vals_list
-    return [normalize_temporal(fields, v) if isinstance(v, dict) else v for v in vals_list]
+    return await run_blocking(connection, _normalize_all, connection, model, vals_list)
 
 
 def lang_context(context: Optional[Dict[str, Any]], lang: Optional[str]) -> Optional[dict]:
-    """`context` with `lang` set, so translatable fields are written in that language."""
-    if lang is None:
+    """`context` with `lang` set, so translatable fields are written in that language.
+
+    An empty `lang` counts as none: some clients send "" for an optional text.
+    """
+    if lang is None or (isinstance(lang, str) and not lang.strip()):
         return context
-    if not isinstance(lang, str) or not lang.strip():
+    if not isinstance(lang, str):
         raise ValidationError("lang must be a language code such as 'de_DE'")
     return {**(context or {}), "lang": lang.strip()}
+
+
+def group_by_merged(
+    model: str, ids: List[int], merged: Dict[int, Dict[str, Any]]
+) -> List[List[int]]:
+    """The record ids in groups that get the same merged properties value.
+
+    Refuses when a record has no merged value (it does not exist, or cannot be
+    read): it would otherwise get the partial value and lose its properties.
+    """
+    missing = [rid for rid in ids if rid not in merged]
+    if missing:
+        raise ValidationError(
+            f"No {model} record with id(s) {missing} could be read, so their properties "
+            "cannot be merged. Nothing was written; resend without them."
+        )
+    groups: Dict[str, List[int]] = {}
+    for rid in ids:
+        groups.setdefault(json.dumps(merged[rid], sort_keys=True, default=str), []).append(rid)
+    return list(groups.values())
 
 
 def _given_properties(value: Any) -> Optional[Dict[str, Any]]:

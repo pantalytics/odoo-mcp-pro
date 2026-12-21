@@ -121,3 +121,35 @@ async def test_records_update_without_properties_is_one_write(handler, connectio
 
     connection.write.assert_called_once()
     assert connection.write.call_args.args[1] == [7, 8]
+
+
+@pytest.mark.asyncio
+async def test_records_with_the_same_merged_value_are_written_once(handler, connection):
+    connection.read.side_effect = lambda model, ids, fields=None: [
+        {"id": i, "task_properties": _props(budget=1.0, phase="x"), "name": "T"} for i in ids
+    ]
+    await handler._handle_update_records_tool(
+        "project.task", [7, 8, 9], {"task_properties": {"phase": "y"}}
+    )
+
+    connection.write.assert_called_once()
+    assert connection.write.call_args.args[1] == [7, 8, 9]
+
+
+@pytest.mark.asyncio
+async def test_a_missing_record_is_refused_before_any_write(handler, connection):
+    with pytest.raises(ValidationError, match=r"\[99\].*Nothing was written"):
+        await handler._handle_update_records_tool(
+            "project.task", [7, 99], {"task_properties": {"phase": "y"}}
+        )
+    connection.write.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_a_later_group_failing_names_what_was_written(handler, connection):
+    connection.write.side_effect = [True, RuntimeError("boom")]
+
+    with pytest.raises(ValidationError, match=r"\[7\] were updated, \[8\] were not.*[Bb]oom"):
+        await handler._handle_update_records_tool(
+            "project.task", [7, 8], {"task_properties": {"phase": "y"}}
+        )

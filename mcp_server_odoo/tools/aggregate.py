@@ -8,7 +8,7 @@ a few compact rows instead of pages of raw records.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from mcp.types import ToolAnnotations
 
@@ -50,6 +50,8 @@ def normalize_order(
     specs = list(groupby) + list(aggregates) + ["__count"]
     terms = []
     for term in order.split(","):
+        if not term.strip():
+            continue
         key, *direction = term.split()
         if key not in specs:
             if key == "count":
@@ -60,6 +62,28 @@ def normalize_order(
                     key = matches[0]
         terms.append(" ".join([key, *direction]))
     return ", ".join(terms)
+
+
+def drop_order_terms(
+    order: Optional[str], groupby: List[str], aggregates: List[str]
+) -> Tuple[Optional[str], List[str]]:
+    """`order` normalized, without the terms that name no groupby or total.
+
+    Run after unknown totals are left out, so an order on one of them does
+    not make Odoo refuse the whole call. Each term left out gets a warning.
+    """
+    order = normalize_order(order, groupby, aggregates)
+    if not order:
+        return order, []
+    specs = set(groupby) | set(aggregates) | {"__count"}
+    kept, warnings = [], []
+    for term in order.split(","):
+        key = term.split()[0]
+        if key in specs:
+            kept.append(term.strip())
+        else:
+            warnings.append(f"Left out order '{key}': it is not a groupby or a total of this call.")
+    return ", ".join(kept) or None, warnings
 
 
 class AggregateToolsMixin:
@@ -162,7 +186,6 @@ class AggregateToolsMixin:
         if offset < 0:
             raise ValidationError("offset must not be negative")
         parsed_domain = parse_domain(domain)
-        order = normalize_order(order, groupby, aggregates)
         connection = None
 
         try:
@@ -182,6 +205,8 @@ class AggregateToolsMixin:
                     key=lambda spec: spec.split(":", 1)[0],
                     keep_one=False,
                 )
+                order, order_warnings = drop_order_terms(order, groupby, aggregates)
+                warnings += order_warnings
 
                 # One extra group tells us whether another page exists.
                 groups = await run_blocking(

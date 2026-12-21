@@ -78,10 +78,16 @@ async def test_no_lang_leaves_the_context_alone(handler, connection):
     assert connection.write.call_args.kwargs["context"] is None
 
 
-@pytest.mark.parametrize("bad", ["", "  ", 3])
+@pytest.mark.parametrize("bad", [3, ["de_DE"], True])
 def test_lang_must_be_a_code(bad):
     with pytest.raises(ValidationError, match="lang"):
         lang_context(None, bad)
+
+
+@pytest.mark.parametrize("empty", ["", "  "])
+def test_empty_lang_is_no_lang(empty):
+    assert lang_context({"allowed_company_ids": [2]}, empty) == {"allowed_company_ids": [2]}
+    assert lang_context(None, empty) is None
 
 
 def test_json2_sends_lang_in_the_context(connected_json2):  # noqa: F811
