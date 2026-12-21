@@ -1,0 +1,15 @@
+{
+  "name": "pantalytics",
+  "owner": {
+    "name": "Pantalytics",
+    "url": "https://pantalytics.com"
+  },
+  "description": "Pantalytics plugins for Odoo.",
+  "plugins": [
+    {
+      "name": "mcp-pro",
+      "source": "./",
+      "description": "Work in your Odoo from Claude: records, invoices, CRM, stock and projects, plus skills for imports, reporting and setup."
+    }
+  ]
+}

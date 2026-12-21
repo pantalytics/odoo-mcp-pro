@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional
 from mcp.types import ToolAnnotations
 
 from ..access_control import AccessControlError
+from ..downloads import sha256_digest
 from ..error_handling import NotFoundError, ValidationError
 from ..error_sanitizer import ErrorSanitizer
 from ..logging_config import perf_logger
@@ -94,7 +95,7 @@ class BinaryToolsMixin:
                     only; ignored when self-hosting a single connection.
 
             Returns:
-                Written field name, size in bytes, and record URL.
+                Written field name, size in bytes, SHA-256 of the bytes, and record URL.
             """
             result = await self._handle_set_binary_field_tool(
                 model, record_id, field_name, source, connection, batch_file=batch_file
@@ -230,7 +231,11 @@ class BinaryToolsMixin:
                 ).rstrip("/")
                 record_url = f"{base_url}/web#id={record_id}&model={model}&view_type=form"
 
-                message = f"Wrote {len(raw_bytes)} bytes to {model}({record_id}).{target_field}"
+                sha256 = sha256_digest(raw_bytes)
+                message = (
+                    f"Wrote {len(raw_bytes)} bytes (SHA-256 {sha256}) "
+                    f"to {model}({record_id}).{target_field}"
+                )
                 if warning:
                     message = f"{message}. Note: {warning}"
 
@@ -240,6 +245,7 @@ class BinaryToolsMixin:
                     "record_id": record_id,
                     "field": target_field,
                     "size_bytes": len(raw_bytes),
+                    "sha256": sha256,
                     "url": record_url,
                     "message": message,
                 }

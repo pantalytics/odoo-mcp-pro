@@ -266,7 +266,8 @@ async def test_update_on_a_model_without_company_reads_nothing_extra():
     conn = _update_connection([2])
     await _update(conn, "res.country", [7], {"name": "Y"})
     conn.write.assert_called_once_with("res.country", [7], {"name": "Y"}, context=None)
-    conn.read.assert_not_called()
+    # The only reads are the written field before and after (#256), no company.
+    assert all(c.args[2] == ["name"] for c in conn.read.call_args_list)
 
 
 @pytest.mark.asyncio

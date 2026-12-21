@@ -30,6 +30,7 @@ EXPECTED = {
     "records_update": (False, True),
     "record_import": (False, True),
     "binary_field_set": (False, True),
+    "html_field_patch": (False, True),
     "file_get": (True, False),
     "report_list": (True, False),
     "report_get": (False, False),  # renders as Print does; nothing is sent

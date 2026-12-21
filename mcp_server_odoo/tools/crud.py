@@ -26,8 +26,10 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
 from .write_values import lang_context, merge_properties, prepare_values
+from .write_changes import changes, describe, field_types, rows_by_id
 
 
 class CrudToolsMixin:
@@ -86,7 +88,8 @@ class CrudToolsMixin:
             lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> UpdateResult:
-            """Update an existing record.
+            """Update an existing record. To change part of an html field (an
+            article body, a description), use html_field_patch instead.
 
             Args:
                 model: The Odoo model name (e.g., 'res.partner')
@@ -102,7 +105,8 @@ class CrudToolsMixin:
                     only; ignored when self-hosting a single connection.
 
             Returns:
-                Updated record details with confirmation.
+                Updated record details, and `changes`: each written field whose
+                value moved, old and new.
             """
             result = await self._handle_update_record_tool(
                 model, record_id, values, connection, lang
@@ -163,6 +167,7 @@ class CrudToolsMixin:
                 # Validate required fields
                 if not values:
                     raise ValidationError("No values provided for record creation")
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
                 values = (await prepare_values(connection, model, [values]))[0]
 
@@ -254,13 +259,16 @@ class CrudToolsMixin:
                 # Validate input
                 if not values:
                     raise ValidationError("No values provided for record update")
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
                 values = (await prepare_values(connection, model, [values]))[0]
 
                 # Check the record exists. Not ["id"]: Odoo answers a read of only
                 # the id with the id, missing record or not.
+                # The same read keeps the written fields' old values (#256).
+                types = await field_types(connection, model, values)
                 existing = await run_blocking(
-                    connection, connection.read, model, [record_id], ["display_name"]
+                    connection, connection.read, model, [record_id], ["display_name", *types]
                 )
                 if not existing:
                     raise NotFoundError(f"Record not found: {model} with ID {record_id}")
@@ -292,13 +300,17 @@ class CrudToolsMixin:
                     essential_fields = ["id"]
 
                 # Read only the essential fields
+                read_back = list(dict.fromkeys([*essential_fields, *types]))
                 records = await run_blocking(
-                    connection, connection.read, model, [record_id], essential_fields
+                    connection, connection.read, model, [record_id], read_back
                 )
                 if not records:
                     raise ValidationError(
                         f"Failed to read updated record: {model} with ID {record_id}"
                     )
+                found = changes(rows_by_id(existing), rows_by_id(records), types, [record_id])
+                extra, note = describe(found if types else None)
+                records = [{k: v for k, v in records[0].items() if k in essential_fields}]
 
                 # Process dates in the minimal record
                 record = await run_blocking(
@@ -316,7 +328,8 @@ class CrudToolsMixin:
                     "success": success,
                     "record": record,
                     "url": record_url,
-                    "message": f"Successfully updated {model} record with ID {record_id}",
+                    "message": f"Successfully updated {model} record with ID {record_id}.{note}",
+                    **extra,
                 }
 
         except ValidationError:

@@ -11,6 +11,15 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Added
+- `html_field_patch` changes part of an html field (a Knowledge article body, a task description) without sending all of it (#257): `append`, `replace_text` (an exact passage that must occur once, else the count is given) and `replace_section` (the content under a heading, up to the next heading of the same or a higher level; refused for none or several matches). The server reads, patches with the standard library and writes back, and writes nothing when the record's `write_date` moved meanwhile.
+- `record_update` and `records_update` say what the write changed (#256): `changes` lists, per record, each written field whose value moved, old and new (long values cut to 120 characters, html as "changed (N characters)", binary fields left out, at most 50 entries). When nothing moved the message says so, which shows a write Odoo accepted but did not apply. One read before and one after, only the written fields. `method_execute` gets no such list: what a method touched cannot be found reliably.
+- This repository is now a Claude plugin and a plugin marketplace (`.claude-plugin/`): the hosted connector plus the skills in `skills/`. Add the marketplace `pantalytics/odoo-mcp-pro` in Claude and install `mcp-pro`. The plugin's version follows the package's, checked in `tests/test_version_consistency.py`.
+- `binary_field_set`'s answer carries the SHA-256 of the bytes it wrote (`sha256`, base64url, and in the message), as `file_upload`'s already does, so the caller can compare it with the file it meant (#238).
+
+### Fixed
+- `record_create`, `records_create`, `record_update` and `records_update` on `ir.attachment` accept `datas` on an Odoo that only has `raw` (saas-19.3, Odoo 20, Odoo Online), and write it as `raw`, which takes the same base64 (#238). Production saw this refused as "Unknown field 'datas'" 388 times in 14 days.
+
 ## [4.12.2] - 2026-12-21
 
 ### Security

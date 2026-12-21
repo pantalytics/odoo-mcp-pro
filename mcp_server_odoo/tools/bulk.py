@@ -25,8 +25,10 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
 from .write_values import lang_context, merge_properties, prepare_values
+from .write_changes import changes_since, snapshot
 
 
 class BulkToolsMixin:
@@ -109,7 +111,8 @@ class BulkToolsMixin:
                     only; ignored when self-hosting a single connection.
 
             Returns:
-                List of updated record IDs with count and confirmation.
+                Updated record IDs with count, and `changes`: each written field
+                whose value moved, per record, old and new.
             """
             result = await self._handle_update_records_tool(
                 model, record_ids, values, connection, lang
@@ -174,6 +177,7 @@ class BulkToolsMixin:
                         f"Bulk create limited to {MAX_BULK_SIZE} records, got {len(vals_list)}"
                     )
 
+                vals_list = await map_attachment_content(connection, model, vals_list)
                 await refuse_ignored_values(connection, model, vals_list)
                 vals_list = await prepare_values(connection, model, vals_list)
                 created_ids = await run_blocking(
@@ -229,10 +233,12 @@ class BulkToolsMixin:
                         f"Bulk update limited to {MAX_BULK_SIZE} records, got {len(record_ids)}"
                     )
 
+                (values,) = await map_attachment_content(connection, model, [values])
                 await refuse_ignored_values(connection, model, [values])
                 values = (await prepare_values(connection, model, [values]))[0]
                 context = await write_company_context(connection, model, record_ids, values)
                 context = lang_context(context, lang)
+                taken = await snapshot(connection, model, record_ids, values)
                 # A partial properties value is merged per record (#255), so
                 # those records are written one by one.
                 merged = await merge_properties(connection, model, record_ids, values)
@@ -241,13 +247,15 @@ class BulkToolsMixin:
                     await run_blocking(
                         connection, connection.write, model, ids, vals, context=context
                     )
+                extra, note = await changes_since(connection, model, record_ids, taken)
 
                 return {
                     "success": True,
                     "updated_ids": record_ids,
                     "count": len(record_ids),
                     "model": model,
-                    "message": f"Successfully updated {len(record_ids)} {model} record(s)",
+                    "message": f"Successfully updated {len(record_ids)} {model} record(s).{note}",
+                    **extra,
                 }
 
         except ValidationError:
