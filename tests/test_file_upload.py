@@ -115,19 +115,19 @@ async def test_after_the_upload_the_file_is_attached_to_the_record():
 
 @pytest.mark.asyncio
 async def test_with_a_field_name_the_field_is_written():
-    conn = _connection(fields={"image_1920": {"type": "image"}})
+    conn = _connection(fields={"x_scan": {"type": "binary"}})
     handler = _handler(conn)
     asked = await handler._handle_file_upload_tool(
-        "product.template", 7, FILE, "image_1920", ctx=_ctx()
+        "product.template", 7, FILE, "x_scan", ctx=_ctx()
     )
     _put(handler, asked)
 
     await handler._handle_file_upload_tool(
-        "product.template", 7, FILE, "image_1920", ctx=_ctx(asked.request_state)
+        "product.template", 7, FILE, "x_scan", ctx=_ctx(asked.request_state)
     )
 
     conn.write.assert_called_once_with(
-        "product.template", [7], {"image_1920": base64.b64encode(PDF).decode()}
+        "product.template", [7], {"x_scan": base64.b64encode(PDF).decode()}
     )
     conn.create.assert_not_called()
 
@@ -416,4 +416,4 @@ async def test_a_page_upload_with_a_strange_type_is_typed_by_its_bytes():
         "sale.order", 42, None, None, ctx=None, upload_id=asked.structured_content["upload_id"]
     )
 
-    assert conn.create.call_args.args[1]["mimetype"] == "text/html"  # a real type, kept
+    assert conn.create.call_args.args[1]["mimetype"] == "application/pdf"  # the bytes win

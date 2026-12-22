@@ -24,6 +24,11 @@ PDF = b"%PDF-1.7 " + b"x" * 500
 URL = "https://mcp.example.com"
 
 
+def _only_markers(fake):
+    """Every file is gone; what stays is the empty used markers (a day, then the rule)."""
+    return all("/_used/" in k and v == b"" for k, v in fake.objects.items())
+
+
 def _store(fake=None, **kw):
     fake = fake or FakeS3()
     store = S3UploadStore(URL, SETTINGS, bucket=fake.bucket(), **kw)
@@ -75,7 +80,7 @@ async def test_files_extension_target_is_a_presigned_put_bound_to_its_size():
     # A restart: a new store, the same settings, the same token.
     again, _ = _store(fake)
     assert await again.take(state, "alice", "call") == {"f1": PDF}
-    assert fake.objects == {}
+    assert _only_markers(fake)
     with pytest.raises(UploadRefused):
         await again.take(state, "alice", "call")
 
@@ -88,7 +93,7 @@ async def test_a_file_that_does_not_match_its_digest_ends_the_state():
     fake.send("PUT", targets[0]["url"], other, targets[0]["headers"])
     with pytest.raises(UploadRefused, match="digest"):
         await store.take(state, "alice", "c")
-    assert fake.objects == {}
+    assert _only_markers(fake)
 
 
 def test_asks_count_against_the_caps():
@@ -158,7 +163,7 @@ async def test_a_page_with_one_file_answers_the_old_retry():
     _drop(store, fake, batch, "Bon 12.pdf", PDF)
     got = (await store.take_received(batch, "alice", "call"))["page"]
     assert (got.data, got.name, got.mime_type) == (PDF, "Bon 12.pdf", "application/pdf")
-    assert fake.objects == {}
+    assert _only_markers(fake)
 
 
 @pytest.mark.asyncio
@@ -199,7 +204,7 @@ async def test_a_batch_of_many_files_and_a_zip_is_listed_and_used_one_by_one():
     assert [f.name for f in left] == ["a.pdf"] and left[0].alias == twins[1]
     _, data = await store.batch_read(batch, "alice", twins[1])  # its name still works
     assert data in (PDF, PDF + b"2")
-    assert len(fake.objects) == 1  # the zip and its markers are gone too
+    assert len([k for k in fake.objects if "/_used/" not in k]) == 1  # the zip went too
     with pytest.raises(UploadRefused, match="No file named"):
         await store.batch_read(batch, "alice", "missing.pdf")
 

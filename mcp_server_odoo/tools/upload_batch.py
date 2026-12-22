@@ -125,7 +125,11 @@ class UploadBatchToolsMixin:
             A batch is what the user dropped on the upload page that
             file_upload (called without `file`) gave you: one file, many, or
             a zip. A zip's own files are listed too, named
-            "<zip name>/<path inside>", each with `zip` and `used`.
+            "<zip name>/<path inside>", each with `zip` and `used`. A member
+            whose path points outside the zip ("../" or an absolute path) is
+            listed under a cleaned name with `unsafe_name`; use that name. A
+            zip inside the zip has `zip_inside`: it is not opened, and goes
+            into Odoo as one file.
 
             Then put each file where it belongs, one call per file:
             file_upload(model, record_id, batch_file={"batch": batch,

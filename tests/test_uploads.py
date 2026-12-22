@@ -69,8 +69,9 @@ def test_the_bytes_come_back_once_for_the_call_that_asked():
     assert store.receive(_token(targets[0]), PDF) is None
 
     assert store.take(state, "sub", "call") == {"file-1": PDF}
-    with pytest.raises(UploadRefused, match="expired or does not exist"):
+    with pytest.raises(UploadRefused, match="^already_used: This upload was already used") as e:
         store.take(state, "sub", "call")
+    assert e.value.reason == "already_used"
 
 
 @pytest.mark.parametrize(

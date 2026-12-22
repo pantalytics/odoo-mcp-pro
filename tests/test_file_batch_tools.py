@@ -114,10 +114,12 @@ async def test_a_batch_from_the_page_into_odoo_one_file_per_call():
                 "batch_file": {"batch": batch, "name": "bon.pdf"},
             },
         )
-        assert again.is_error and "No file named" in again.content[0].text
+        assert again.is_error and "already_used: bon.pdf was put into Odoo already" in (
+            again.content[0].text
+        )
         empty = await client.call_tool("file_batch_list", {"batch": batch})
         assert empty.structured_content["total"] == 0
-    assert fake.objects == {}
+    assert all("/_used/" in k and v == b"" for k, v in fake.objects.items())
 
 
 @pytest.mark.asyncio

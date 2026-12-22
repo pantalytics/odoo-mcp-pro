@@ -11,6 +11,35 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.5] - 2026-12-22
+
+### Fixed
+- A file going into Odoo (`file_upload` direct, by page or from a batch, and
+  `binary_field_set`) is checked by its first bytes. A program (a real Windows
+  PE header, Linux, macOS, or a `#!` script) is refused with
+  `executable_refused`; an Image field takes only an image (PNG, JPEG, GIF,
+  WebP, SVG, BMP, ICO, TIFF) and refuses anything else with `not_an_image`.
+  When the bytes are a known type that differs from the declared one, the
+  attachment is stored with the type of the bytes; a zip-based type (.docx,
+  .xlsm, .vsdx, .apk and the like) keeps its own. A live test had put a Windows program
+  named `.pdf` into Odoo as `application/pdf`.
+- `file_batch_list` lists a zip member whose path points outside the zip
+  (`../`, an absolute path, backslashes) under a cleaned name, with
+  `unsafe_name: true`; that name is the one `file_upload` and
+  `binary_field_set` take; a member that is clean in the zip keeps the plain
+  name. A zip inside a zip is marked `zip_inside: true`.
+- A direct upload that was used is never read again, even when the client
+  sends to its link a second time within the hour.
+- A second use of an upload says `already_used: This upload was already used.
+  Ask for a new link.` A file that has not arrived yet says `not_arrived` and
+  asks to wait. A batch file used before says it was put into Odoo already,
+  not that there is no such file.
+- Size refusals say "25 MB", not "26214400 bytes"; the exact bytes are in the
+  error's details.
+- The direct upload link no longer says it takes one upload: a bucket link can
+  be sent to more than once while it is valid. It now says it works for an
+  hour and to upload once.
+
 ## [4.13.4] - 2026-12-22
 
 ### Changed
