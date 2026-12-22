@@ -64,3 +64,10 @@ disagree, the header wins. New tools added by Pantalytics (for example
 tools/methods.py, tools/wizards.py, tools/binary.py, tools/bulk.py,
 tools/messaging.py) and other new modules are Elastic License 2.0 and do not
 carry an MPL header.
+
+Fonts
+-----
+
+mcp_server_odoo/upload_brand/murecho-latin.woff2 is the Murecho typeface,
+Copyright 2021 The Murecho Project Authors, licensed under the SIL Open Font
+License 1.1. The licence text is in mcp_server_odoo/upload_brand/OFL.txt.

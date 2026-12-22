@@ -38,6 +38,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, Response
 from starlette.routing import Route
 
+from . import upload_brand
 from .downloads import FILES_EXTENSION, sha256_digest
 
 UPLOAD_PATH = "/uploads/{token}"
@@ -324,7 +325,7 @@ _PAGE_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Content-Security-Policy": (
         "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
-        "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+        "font-src data:; img-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
     ),
 }
 
@@ -351,6 +352,7 @@ def upload_route(store: UploadStore) -> Route:
                 "{{STATE}}", "open" if limit is not None else "gone"
             )
             body = body.replace("{{GONE}}", gone).replace("{{MAX_BYTES}}", str(MAX_UPLOAD_BYTES))
+            body = upload_brand.apply(body)
             return HTMLResponse(body, headers=_PAGE_HEADERS)
         if limit is None:
             if store.received(token):

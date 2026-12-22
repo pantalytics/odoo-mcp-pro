@@ -6,39 +6,31 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Send a file to Odoo</title>
 <style>
-  :root { color-scheme: light dark; --fg: #111827; --muted: #6b7280; --line: #d1d5db; --accent: #4f46e5; --bg: #ffffff; --ok: #047857; --bad: #b91c1c; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #f3f4f6; --muted: #9ca3af; --line: #374151; --accent: #9b99ff; --bg: #001d21; --ok: #34d399; --bad: #f87171; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 24px; }
-  main { width: 100%; max-width: 440px; }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
-  p { margin: 0 0 16px; color: var(--muted); }
-  label.drop { display: block; border: 2px dashed var(--line); border-radius: 12px; padding: 40px 16px; text-align: center; cursor: pointer; }
-  label.drop.over { border-color: var(--accent); }
-  label.drop strong { color: var(--accent); }
+{{BRAND_CSS}}
+  label.drop { display: block; border: 1px dashed var(--border-strong); border-radius: 12px; padding: 48px 16px; text-align: center; cursor: pointer; color: var(--muted); transition: background 0.15s ease; }
+  label.drop.over { background: var(--bg2); border-color: var(--accent); }
+  label.drop strong { color: var(--accent); font-weight: 500; }
+  label.drop small { display: block; margin-top: 8px; font-size: 13px; }
   input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
-  #status { margin-top: 16px; min-height: 24px; }
-  .ok { color: var(--ok); } .bad { color: var(--bad); }
-  progress { width: 100%; margin-top: 12px; }
-  [hidden] { display: none !important; }
+  progress { width: 100%; margin-top: 12px; accent-color: var(--accent); }
 </style>
 </head>
 <body>
 <main data-state="{{STATE}}" data-max="{{MAX_BYTES}}">
+  <header class="brand"><img src="{{LOGO}}" alt="" width="28" height="28"><span>MCP Pro</span></header>
   <section id="open">
-    <h1>Send a file to Odoo</h1>
-    <p>Your AI assistant asked for this file. Drop it here and it goes straight into your Odoo. It does not pass through the chat.</p>
+    <h1>Send files to Odoo</h1>
     <label class="drop" id="drop">
       <input type="file" id="file">
-      <span><strong>Choose a file</strong> or drag it here</span><br>
-      <small id="limit"></small>
+      <span>Drop your file <strong>or choose a file</strong></span>
     </label>
     <progress id="progress" max="100" value="0" hidden></progress>
     <div id="status" role="status" aria-live="polite"></div>
+    <p class="after">When it says done, go back to the chat.</p>
   </section>
   <section id="gone" hidden>
     <h1>This link no longer works</h1>
-    <p>{{GONE}} Ask your AI assistant for a new one.</p>
+    <p>{{GONE}} Ask the chat for a new one.</p>
   </section>
 </main>
 <script>
@@ -54,17 +46,16 @@
   var input = document.getElementById("file");
   var status = document.getElementById("status");
   var progress = document.getElementById("progress");
-  document.getElementById("limit").textContent = "Up to " + Math.round(max / 1048576) + " MB, one file.";
 
   function say(text, cls) { status.textContent = text; status.className = cls || ""; }
 
   function send(file) {
     if (!file) return;
     if (file.size === 0) return say("That file is empty.", "bad");
-    if (file.size > max) return say("That file is too large: the most is " + Math.round(max / 1048576) + " MB.", "bad");
+    if (file.size > max) return say("Too large. The limit is " + Math.round(max / 1048576) + " MB.", "bad");
     input.disabled = true;
     progress.hidden = false;
-    say("Sending " + file.name + "...");
+    say("Sending " + file.name);
     var xhr = new XMLHttpRequest();
     xhr.open("PUT", window.location.pathname);
     xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
@@ -74,13 +65,13 @@
       progress.hidden = true;
       if (xhr.status >= 200 && xhr.status < 300) {
         drop.hidden = true;
-        say("Done. " + file.name + " has arrived. Go back to the chat and tell your assistant it is there.", "ok");
+        say("Done", "ok");
       } else {
         input.disabled = false;
-        say(xhr.responseText || "The upload did not work. Try again.", "bad");
+        say(xhr.responseText || "Upload failed. Try again.", "bad");
       }
     };
-    xhr.onerror = function () { progress.hidden = true; input.disabled = false; say("The upload did not work. Check your connection and try again.", "bad"); };
+    xhr.onerror = function () { progress.hidden = true; input.disabled = false; say("Upload failed. Check your connection and try again.", "bad"); };
     xhr.send(file);
   }
 
