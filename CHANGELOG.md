@@ -11,6 +11,14 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.2] - 2026-12-22
+
+### Changed
+- The upload pages (`/uploads/{token}`) carry the Pantalytics look on Uppy's own
+  Dashboard: logo, Murecho font and accent colour, served inline so the page
+  loads nothing from another host. The texts are down to the heading, the drop
+  line and "When it says done, go back to the chat."
+
 ## [4.13.1] - 2026-12-22
 
 ### Security
