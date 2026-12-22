@@ -26,7 +26,7 @@ body {
   margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
   font: 14px/22px Murecho, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
 }
-main { max-width: 560px; margin: 0 auto; padding: 24px 24px 64px; }
+main { max-width: 680px; margin: 0 auto; padding: 24px 24px 64px; }
 .brand { display: flex; align-items: center; gap: 10px; height: 40px; margin: 0 0 72px; font-size: 15px; font-weight: 500; }
 .brand img { width: 28px; height: 28px; }
 h1 { margin: 0 0 24px; font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.01em; }
@@ -53,7 +53,9 @@ main {
   --file-upload-border: var(--border-strong);
 }
 .uppy-Root, .uppy-Dashboard-inner { font-family: Murecho, system-ui, sans-serif; }
-/* Uppy's blue, where its CSS does not read --uppy-color-primary, becomes our accent. */
+/* Colour and font only: Uppy keeps its own layout. Its blue, where its CSS does not
+   read --uppy-color-primary, becomes our accent. main is 680px wide so the
+   Dashboard gets its own centred (md) layout on a desktop. */
 .uppy-Root .uppy-Dashboard-browse, .uppy-Root .uppy-DashboardContent-back,
 .uppy-Root .uppy-DashboardContent-addMore, .uppy-Root .uppy-Dashboard-Item-reSelect,
 .uppy-Root .uppy-StatusBar-actionBtn, .uppy-Root .uppy-StatusBar-actionBtn--done,
@@ -61,7 +63,7 @@ main {
 .uppy-Root .uppy-Dashboard-browse:hover, .uppy-Root .uppy-Dashboard-browse:focus { border-bottom-color: var(--accent); }
 .uppy-Root .uppy-StatusBar-progress { background-color: var(--accent); }
 .uppy-Root .uppy-StatusBar.is-complete .uppy-StatusBar-progress { background-color: var(--success); }
-.uppy-Root .uppy-StatusBar.is-waiting .uppy-StatusBar-actionBtn--upload { background-color: var(--accent); border-radius: 6px; }
+.uppy-Root .uppy-StatusBar.is-waiting .uppy-StatusBar-actionBtn--upload { background-color: var(--accent); }
 .uppy-Root .uppy-StatusBar.is-waiting .uppy-StatusBar-actionBtn--upload:hover { background-color: var(--accent-hover); }
 @media (max-width: 480px) {
   main { padding: 16px 16px 32px; }
