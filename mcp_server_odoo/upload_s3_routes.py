@@ -22,7 +22,9 @@ refused.
 from __future__ import annotations
 
 import asyncio
+import html
 import json
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -47,6 +49,10 @@ _ASSETS = {
     "vendor/uppy/uppy.min.css": "text/css",
 }
 MAX_SIGN_BODY = 4096
+
+
+#: What an upload token is made of (base64url and dots).
+_TOKEN_CHARS = re.compile(r"[A-Za-z0-9_.-]{1,2048}")
 
 
 def _page_headers(bucket_origin: str) -> dict:
@@ -76,6 +82,10 @@ def s3_upload_route(store: "S3UploadStore") -> Route:
     async def handle(request: Request) -> Response:
         token = request.path_params["token"]
         rest = request.path_params.get("rest") or ""
+        # The token goes into the page's HTML: anything but a token's own
+        # characters is refused before it gets there.
+        if not _TOKEN_CHARS.fullmatch(token):
+            return Response("Not found.", 404)
         if rest.startswith("/assets/") and request.method == "GET":
             name = rest[len("/assets/") :]
             if name not in _ASSETS:
@@ -97,7 +107,7 @@ def s3_upload_route(store: "S3UploadStore") -> Route:
             body = _PAGE.read_text(encoding="utf-8")
             for name, value in {
                 "{{STATE}}": state,
-                "{{BASE}}": f"/uploads/{token}",
+                "{{BASE}}": html.escape(f"/uploads/{token}", quote=True),
                 "{{GONE}}": "This upload link has expired or does not exist.",
                 "{{MAX_BATCH}}": str(store.max_batch_bytes),
                 "{{MAX_FILE}}": str(MAX_UPLOAD_BYTES),

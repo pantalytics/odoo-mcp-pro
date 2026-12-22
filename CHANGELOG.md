@@ -11,6 +11,15 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.1] - 2026-12-22
+
+### Security
+- The bucket upload page (`GET /uploads/{token}`) wrote the token from the
+  path into its HTML unescaped, and the page allows inline script, so a link
+  with markup in the token ran script on the server's origin (reported by
+  mail, 21-12-2026). A token with anything but its own characters (base64url
+  and dots) now gets a 404, and the one place it enters the HTML is escaped.
+
 ## [4.13.0] - 2026-12-21
 
 ### Added
