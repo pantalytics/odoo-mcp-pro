@@ -20,6 +20,7 @@ from __future__ import annotations
 import base64
 import binascii
 import mimetypes
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
@@ -55,7 +56,30 @@ _SIGNATURES = (
     (b"GIF87a", "image/gif"),
     (b"GIF89a", "image/gif"),
     (b"PK\x03\x04", "application/zip"),
+    (b"II*\x00", "image/tiff"),
+    (b"MM\x00*", "image/tiff"),
 )
+
+_BMP_HEADERS = (12, 40, 52, 56, 64, 108, 124)
+"""DIB header sizes a real BMP has at offset 14: "BM" alone starts plain text too."""
+
+_SVG_SKIP = re.compile(
+    rb"\A(?:\s+|<\?xml[^>]*\?>|<!--.*?-->|<!DOCTYPE[^>]*>)", re.IGNORECASE | re.DOTALL
+)
+
+
+def _is_svg(data: bytes) -> bool:
+    """An SVG root, after a BOM, an XML declaration, comments and a DOCTYPE."""
+    head = data[:4096]
+    if head.startswith(b"\xef\xbb\xbf"):
+        head = head[3:]
+    while True:
+        match = _SVG_SKIP.match(head)
+        if not match or not match.end():
+            break
+        head = head[match.end() :]
+    return head[:4].lower() == b"<svg"
+
 
 _FILENAME_SUFFIXES = ("_filename", "_name", "_fname")
 """Char fields Odoo modules use to keep a binary field's file name next to it."""
@@ -68,8 +92,12 @@ def sniff_mime_type(data: bytes) -> str:
             return mime_type
     if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
         return "image/webp"
-    head = data[:512].lstrip().lower()
-    if head.startswith(b"<svg") or (head.startswith(b"<?xml") and b"<svg" in head):
+    if data[:4] == b"\x00\x00\x01\x00" and len(data) >= 6 and data[4:6] != b"\x00\x00":
+        return "image/x-icon"
+    if data[:2] == b"BM" and len(data) >= 18:
+        if int.from_bytes(data[14:18], "little") in _BMP_HEADERS:
+            return "image/bmp"
+    if _is_svg(data):
         return "image/svg+xml"
     return "application/octet-stream"
 

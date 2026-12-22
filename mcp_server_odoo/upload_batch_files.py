@@ -102,21 +102,28 @@ def clean_member_path(raw: str) -> str:
     return "/".join(parts) or "file"
 
 
+def _tagged(name: str, raw: str) -> str:
+    stem, dot, ext = name.rpartition(".")
+    tag = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:6]
+    return f"{stem} ({tag}).{ext}" if dot and stem else f"{name} ({tag})"
+
+
 def _member_names(members: Iterable[object]) -> List[Tuple[str, bool]]:
-    """(the name shown, cleaned) per member. A cleaned name that another member
-    already has gets a tag from its raw path, so each stays reachable."""
+    """(the name shown, whether it differs from the raw path) per member.
+
+    A member whose path is clean keeps it, whatever the order in the zip. One
+    whose cleaned name is taken gets a tag from its raw path, so each stays
+    reachable."""
+    raws = [m.name for m in members]  # type: ignore[attr-defined]
+    cleaned = [clean_member_path(raw) for raw in raws]
+    taken = {c for raw, c in zip(raws, cleaned, strict=True) if c == raw}
+    given: set = set()
     out: List[Tuple[str, bool]] = []
-    seen = set()
-    for member in members:
-        raw = member.name  # type: ignore[attr-defined]
-        shown = clean_member_path(raw)
-        unsafe = shown != raw
-        if shown in seen:
-            stem, dot, ext = shown.rpartition(".")
-            tag = hashlib.sha256(raw.encode("utf-8")).hexdigest()[:6]
-            shown = f"{stem} ({tag}).{ext}" if dot and stem else f"{shown} ({tag})"
-        seen.add(shown)
-        out.append((shown, unsafe))
+    for raw, shown in zip(raws, cleaned, strict=True):
+        if shown in given or (shown != raw and shown in taken):
+            shown = _tagged(shown, raw)
+        given.add(shown)
+        out.append((shown, shown != raw))
     return out
 
 

@@ -29,18 +29,29 @@ from tests.test_file_upload import _connection, _ctx, _handler
 from tests.test_upload_s3_store import PDF as S3_PDF
 from tests.test_upload_s3_store import _file, _store
 
-EXE = b"MZ\x90\x00\x03\x00\x00\x00" + b"\x00" * 120
+# The smallest real PE header: "MZ", e_lfanew (0x3C) = 0x40, and "PE\0\0" there.
+EXE = b"MZ" + b"\x00" * 0x3A + (0x40).to_bytes(4, "little") + b"PE\x00\x00" + b"\x00" * 64
 PNG = b"\x89PNG\r\n\x1a\n" + b"i" * 64
 PDF = b"%PDF-1.7\n" + b"d" * 64
 
 
 @pytest.mark.parametrize(
     "head",
-    [b"MZ", b"\x7fELF", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"#!"],
+    [b"\x7fELF", b"\xfe\xed\xfa\xcf", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"#!"],
 )
 def test_a_program_is_refused_whatever_it_is_called(head):
     with pytest.raises(ValidationError, match="^executable_refused: This file is a program"):
         checked_mime_type(head + b"\x00" * 32, "application/pdf")
+
+
+def test_a_real_pe_header_is_refused_and_text_starting_mz_is_not():
+    with pytest.raises(ValidationError, match="^executable_refused"):
+        checked_mime_type(EXE, "application/pdf")
+    csv = b"MZ-1001,Mozambique,12\nMZ-1002,Maputo,7\n" * 4
+    assert checked_mime_type(csv, "text/csv") == "text/csv"
+    assert checked_mime_type(b"MZ,Mozambique\n", "text/csv") == "text/csv"
+    # "MZ" with e_lfanew pointing past the end, or at something not "PE\0\0".
+    assert checked_mime_type(b"MZ" + b"\x00" * 62 + b"x" * 8, None) == "application/octet-stream"
 
 
 def test_the_bytes_decide_the_type_when_they_are_a_known_one():
@@ -50,8 +61,52 @@ def test_the_bytes_decide_the_type_when_they_are_a_known_one():
     # A .docx is a zip inside: it stays a .docx.
     docx = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     assert checked_mime_type(b"PK\x03\x04rest", docx) == docx
+    for declared in (
+        "application/vnd.ms-excel.sheet.macroEnabled.12",  # .xlsm
+        "application/vnd.ms-word.document.macroEnabled.12",  # .docm
+        "application/vnd.ms-powerpoint.presentation.macroEnabled.12",  # .pptm
+        "application/vnd.ms-excel.sheet.binary.macroEnabled.12",  # .xlsb
+        "application/vnd.ms-visio.drawing",  # .vsdx
+        "application/vnd.google-earth.kmz",
+        "application/vnd.android.package-archive",
+        "application/vnd.apple.pages",
+    ):
+        assert checked_mime_type(b"PK\x03\x04rest", declared) == declared.lower()
+    assert checked_mime_type(b"PK\x03\x04rest", "application/pdf") == "application/zip"
+    assert checked_mime_type(b"PK\x03\x04rest", "image/png") == "application/zip"
+    assert checked_mime_type(b"PK\x03\x04rest", "") == "application/zip"
     # Bytes we do not know: the declared type stays.
     assert checked_mime_type(b"a,b\n1,2\n", "text/csv") == "text/csv"
+
+
+ICO = b"\x00\x00\x01\x00\x01\x00" + b"\x10" * 32
+BMP = b"BM" + b"\x00" * 12 + (40).to_bytes(4, "little") + b"\x00" * 40
+SVGS = [
+    b"<svg xmlns='http://www.w3.org/2000/svg'/>",
+    b"\xef\xbb\xbf<?xml version='1.0'?>\n<svg/>",
+    b"<?xml version='1.0'?>\n<!-- made by hand -->\n<!DOCTYPE svg PUBLIC '-//W3C//DTD SVG 1.1//EN'"
+    b" 'http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd'>\n<svg/>",
+    b"<!--" + b"c" * 3000 + b"-->\n<svg/>",
+]
+
+
+@pytest.mark.parametrize(
+    "data, mime",
+    [
+        (ICO, "image/x-icon"),
+        (BMP, "image/bmp"),
+        (b"II*\x00" + b"t" * 16, "image/tiff"),
+        (b"MM\x00*" + b"t" * 16, "image/tiff"),
+    ]
+    + [(svg, "image/svg+xml") for svg in SVGS],
+)
+def test_an_image_field_takes_every_image_odoo_does(data, mime):
+    assert checked_mime_type(data, None, image_field=True) == mime
+
+
+def test_text_that_starts_like_a_bmp_is_not_one():
+    assert checked_mime_type(b"BM,Bermuda,64000\nBM,Hamilton,1\n", "text/csv") == "text/csv"
+    assert checked_mime_type(b"<html><svg/></html>", "text/html") == "text/html"
 
 
 def test_an_image_field_takes_only_an_image():
@@ -132,6 +187,8 @@ async def test_a_zip_with_climbing_names_is_listed_clean_and_usable_by_that_name
         "/abs.txt": b"two",
         "dir\\back.txt": b"three",
         "evil.txt": b"four",
+        "../invoice.pdf": b"%PDF-1.4 fake",
+        "invoice.pdf": b"%PDF-1.4 real",
         "inner.zip": _zip({"x.txt": b"x"}),
     }
     async with Client(app) as client:
@@ -141,26 +198,32 @@ async def test_a_zip_with_climbing_names_is_listed_clean_and_usable_by_that_name
         listed = await client.call_tool("file_batch_list", {"batch": batch})
         files = {f["name"]: f for f in listed.structured_content["files"]}
         assert not any(".." in name or "\\" in name for name in files)
-        assert files["z.zip/evil.txt"]["unsafe_name"] is True
         assert files["z.zip/abs.txt"]["unsafe_name"] is True
         assert files["z.zip/dir/back.txt"]["unsafe_name"] is True
         assert "unsafe_name" not in files["z.zip/inner.zip"]
         assert files["z.zip/inner.zip"]["zip_inside"] is True
-        # The real "evil.txt" kept a name of its own next to the cleaned one.
-        twin = next(n for n in files if n.startswith("z.zip/evil (") and n.endswith(").txt"))
-        assert "unsafe_name" not in files[twin]
+        # A name that is clean in the zip keeps it, whatever comes first; the
+        # climbing one gets a tagged name, flagged.
+        assert "unsafe_name" not in files["z.zip/invoice.pdf"]
+        fake_inv = next(n for n in files if n.startswith("z.zip/invoice (") and n.endswith(").pdf"))
+        assert files[fake_inv]["unsafe_name"] is True
+        assert "unsafe_name" not in files["z.zip/evil.txt"]
+        climbed = next(n for n in files if n.startswith("z.zip/evil (") and n.endswith(").txt"))
+        assert files[climbed]["unsafe_name"] is True
 
-        done = await client.call_tool(
-            "file_upload",
-            {
-                "model": "sale.order",
-                "record_id": 42,
-                "batch_file": {"batch": batch, "name": "z.zip/evil.txt"},
-            },
-        )
-        assert not done.is_error, done.content
-    vals = conn.create.call_args.args[1]
-    assert vals["name"] == "evil.txt" and base64.b64decode(vals["raw"]) == b"one"
+        for name in ("z.zip/invoice.pdf", climbed):
+            done = await client.call_tool(
+                "file_upload",
+                {
+                    "model": "sale.order",
+                    "record_id": 42,
+                    "batch_file": {"batch": batch, "name": name},
+                },
+            )
+            assert not done.is_error, done.content
+    first, second = (c.args[1] for c in conn.create.call_args_list)
+    assert first["name"] == "invoice.pdf" and base64.b64decode(first["raw"]) == b"%PDF-1.4 real"
+    assert base64.b64decode(second["raw"]) == b"one"
 
 
 @pytest.mark.asyncio
@@ -196,6 +259,37 @@ async def test_a_second_use_of_a_bucket_upload_says_it_was_used():
         await store.take(state, "alice", "call")
     assert again.value.reason == "already_used"
     assert str(again.value) == "already_used: This upload was already used. Ask for a new link."
+
+
+@pytest.mark.asyncio
+async def test_a_second_put_after_use_is_never_taken():
+    store, fake = _store()
+    state, targets = store.ask("alice", "call", [_file()])
+    put = targets[0]
+    assert fake.send("PUT", put["url"], S3_PDF, put["headers"]).status_code == 200
+    await store.take(state, "alice", "call")
+    # The presigned PUT still works within its hour: the bytes land again.
+    assert fake.send("PUT", put["url"], S3_PDF, put["headers"]).status_code == 200
+    with pytest.raises(UploadRefused) as again:
+        await store.take(state, "alice", "call")
+    assert again.value.reason == "already_used"
+
+
+@pytest.mark.asyncio
+async def test_a_used_mark_that_cannot_be_written_hands_nothing_out(monkeypatch):
+    from odoo_open_file_upload import BucketError
+
+    store, fake = _store()
+    state, targets = store.ask("alice", "call", [_file()])
+    put = targets[0]
+    assert fake.send("PUT", put["url"], S3_PDF, put["headers"]).status_code == 200
+
+    def broken(key, data, *a, **kw):
+        raise BucketError("unreachable", "down")
+
+    monkeypatch.setattr(store.bucket, "put", broken)
+    with pytest.raises(UploadRefused, match="did not answer"):
+        await store.take(state, "alice", "call")
 
 
 @pytest.mark.asyncio

@@ -18,7 +18,6 @@ from ..error_handling import ValidationError
 from .files import sniff_mime_type
 
 _EXECUTABLES = (
-    b"MZ",  # Windows (PE, DOS)
     b"\x7fELF",  # Linux and most Unix
     b"\xfe\xed\xfa\xce",  # Mach-O, 32-bit
     b"\xfe\xed\xfa\xcf",  # Mach-O, 64-bit
@@ -28,10 +27,30 @@ _EXECUTABLES = (
     b"#!",  # a script with an interpreter line
 )
 
-_IMAGES = ("image/png", "image/jpeg", "image/gif", "image/webp", "image/svg+xml")
+_IMAGES = (
+    "image/png",
+    "image/jpeg",
+    "image/gif",
+    "image/webp",
+    "image/svg+xml",
+    "image/x-icon",
+    "image/bmp",
+    "image/tiff",
+)
 
-_ZIP_BASED = ("openxmlformats", "opendocument", "+zip", "java-archive", "zip")
-"""Declared types whose bytes are a zip: a .docx sniffs as a zip and stays a .docx."""
+_NOT_ZIP = ("application/pdf", "text/", "image/", "audio/", "video/")
+"""Declared types that cannot be a zip inside. Any other declared type stays
+when the bytes are a zip: .docx, .xlsm, .vsdx, .kmz, .apk, iWork are all zips."""
+
+
+def _is_windows_program(data: bytes) -> bool:
+    """A DOS/PE header: "MZ", and at 0x3C the offset of "PE\\0\\0" in the file.
+    "MZ" alone starts ordinary text too ("MZ-1001,...")."""
+    if len(data) < 64 or not data.startswith(b"MZ"):
+        return False
+    pe = int.from_bytes(data[0x3C:0x40], "little")
+    return 64 <= pe <= len(data) - 4 and data[pe : pe + 4] == b"PE\x00\x00"
+
 
 _ALIASES = {"image/jpg": "image/jpeg", "image/pjpeg": "image/jpeg"}
 
@@ -45,7 +64,7 @@ def checked_mime_type(data: bytes, declared: Optional[str], *, image_field: bool
     """The type to store for ``data``, or a refusal (``executable_refused``,
     ``not_an_image``). ``declared`` is what the client, the page or the file
     name said; it is kept unless the bytes are a known type that disagrees."""
-    if data.startswith(_EXECUTABLES):
+    if data.startswith(_EXECUTABLES) or _is_windows_program(data):
         raise _refuse(
             "executable_refused",
             "This file is a program. Programs do not go into Odoo, so nothing was written.",
@@ -54,13 +73,15 @@ def checked_mime_type(data: bytes, declared: Optional[str], *, image_field: bool
     if image_field and sniffed not in _IMAGES:
         raise _refuse(
             "not_an_image",
-            "This field takes an image (PNG, JPEG, GIF, WebP or SVG), and this file "
-            "is not one. Nothing was written.",
+            "This field takes an image (PNG, JPEG, GIF, WebP, SVG, BMP, ICO or TIFF), "
+            "and this file is not one. Nothing was written.",
         )
     declared = (declared or "").strip().lower()
     declared = _ALIASES.get(declared, declared)
     if sniffed == "application/octet-stream":
         return declared or sniffed
-    if sniffed == "application/zip" and any(z in declared for z in _ZIP_BASED):
-        return declared
+    generic = ("", "application/octet-stream")
+    if sniffed == "application/zip" and declared not in generic:
+        if not declared.startswith(_NOT_ZIP):
+            return declared
     return sniffed

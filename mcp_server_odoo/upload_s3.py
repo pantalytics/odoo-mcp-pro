@@ -280,6 +280,10 @@ class S3UploadStore:
     def _take_sync(self, grant: Grant) -> Dict[str, bytes]:
         files: Dict[str, bytes] = {}
         keys = []
+        # Before any object is read: a presigned PUT can be repeated within
+        # its hour, so a used state must never read what a second PUT left.
+        if self._exists(used_marker(grant.prefix, _TAKEN)):
+            raise UploadRefused(ALREADY_USED, "already_used")
         for file_id, _size, _digest in grant.extra["f"]:
             key = file_key(grant.prefix, file_id, "file")
             try:
@@ -287,8 +291,6 @@ class S3UploadStore:
             except BucketError as e:
                 if e.reason != "not_found":
                     raise
-                if self._exists(used_marker(grant.prefix, _TAKEN)):
-                    raise UploadRefused(ALREADY_USED, "already_used") from None
                 raise UploadRefused(NOT_ARRIVED, "not_arrived") from None
             keys.append(key)
             files[file_id] = data
@@ -298,12 +300,14 @@ class S3UploadStore:
                     raise UploadRefused(f"File {file_id} is not the size announced")
                 if digest and sha256_digest(files[file_id]) != digest:
                     raise UploadRefused(f"File {file_id} does not match its digest")
-            # The objects go below; this empty one says they were used, so a
-            # second call hears "already used", not "not arrived".
+            # The objects go below; this empty one says they were used. It is
+            # what keeps a second PUT out, so without it nothing is handed out.
             try:
                 self.bucket.put(used_marker(grant.prefix, _TAKEN), b"")
-            except BucketError:
-                pass  # only the wording of a second call depends on it
+            except BucketError as e:
+                raise UploadRefused(
+                    "The upload storage did not answer; call again in a moment"
+                ) from e
         finally:
             self._forget(keys)
         return files

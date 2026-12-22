@@ -206,20 +206,29 @@ Decisions that changed with it:
 A test on production found four things; what changed for each:
 
 - **The bytes are checked before Odoo.** Every road into Odoo asks
-  `tools/file_content.checked_mime_type`: a program (`MZ`, `\x7fELF`, the
-  Mach-O magics, `#!`) is refused as `executable_refused`, an Image field
-  takes only an image (`not_an_image`), and an attachment is stored with the
-  type its bytes have when that is a known one the declared type disagrees
-  with (a zip-based type such as `.docx` keeps its declared type). Refusals
+  `tools/file_content.checked_mime_type`: a program (a real DOS/PE header,
+  "MZ" with `PE\0\0` at the offset 0x3C names; `\x7fELF`; the Mach-O
+  magics; `#!`) is refused as `executable_refused`, so text that merely
+  starts with "MZ" passes. An Image field takes only an image (PNG, JPEG,
+  GIF, WebP, SVG, BMP, ICO, TIFF), else `not_an_image`. An attachment is
+  stored with the type its bytes have when that is a known one the declared
+  type disagrees with; bytes that are a zip keep any declared type that can
+  be a zip (`.docx`, `.xlsm`, `.vsdx`, `.kmz`, `.apk`, iWork), and only an
+  empty, generic, PDF, text or media type is replaced. Refusals
   lead with the fixed word, `reason: sentence`.
 - **Zip member names are cleaned in the listing.** `../`, a leading `/`, a
   drive letter and backslashes are taken out; such a member carries
   `unsafe_name: true` and is used by its cleaned name (the raw path stays the
   one read from the zip and the one its used marker is keyed on). Two members
-  that clean to one name each keep a name of their own, tagged as twins are.
+  that clean to one name each keep a name of their own: a member whose raw
+  path is already clean keeps the plain name whatever its place in the zip,
+  and the climbing one gets a tagged name (flagged too).
   A zip inside a zip is `zip_inside: true` and not opened.
-- **A second use says so.** A files-extension state that was taken leaves an
-  empty used marker (`_used/`, gone with the lifecycle rule); a whole batch
+- **A second use says so, and reads nothing.** A files-extension state that
+  was taken leaves an empty used marker (`_used/`, gone with the lifecycle
+  rule), checked before any object is opened: a second PUT within the link's
+  hour lands in the bucket but is never read. If the marker cannot be
+  written the take is refused, so nothing is handed out unmarked. A whole batch
   file used leaves one per name it was shown by. A second call then answers
   `already_used`, and a file not there yet `not_arrived`. `UploadRefused`
   carries the word as `reason`. The memory store remembers used states until
@@ -230,5 +239,5 @@ A test on production found four things; what changed for each:
   text changed instead: the link "works for an hour. Upload it once." A
   second PUT before the call replaces the object; with a digest announced a
   different file fails the digest check, and without one the last upload is
-  what is written. After the call the object is gone and a later PUT is
-  never read.
+  what is written. After the call the used marker is checked before any
+  object is read, so a later PUT is never taken.
