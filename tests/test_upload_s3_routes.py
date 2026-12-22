@@ -1,5 +1,7 @@
 """/uploads/{token} with a bucket: the page, the shared drop zone, its signing calls."""
 
+import re
+
 import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
@@ -28,7 +30,9 @@ def test_the_page_is_the_shared_drop_zone_and_may_reach_only_the_bucket(setup):
     assert 'data-state="open"' in page.text and "{{" not in page.text
     csp = page.headers["content-security-policy"]
     assert f"connect-src 'self' {SETTINGS.origin};" in csp
-    assert "cdn" not in page.text.lower()
+    # nothing from another host: the font and logo are data: URLs in the page
+    assert not re.search(r'(?:src|href|url)[=(]"?(?:https?:)?//', page.text)
+    assert "font-src data:;" in csp and 'src="data:image/png;base64,' in page.text
     js = client.get(f"{base}/assets/vendor/uppy/uppy.min.js")
     assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript")
     assert b"Uppy" in js.content

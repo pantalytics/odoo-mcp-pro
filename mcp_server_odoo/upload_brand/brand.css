@@ -1,0 +1,72 @@
+/* The upload pages in the Pantalytics Product UI (brand.pantalytics.com), light
+   mode: our colours and Murecho, no shadows. Uppy keeps its own look; only the
+   accent, the font and the text around it are ours. */
+@font-face {
+  font-family: Murecho;
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url({{FONT}}) format("woff2");
+}
+:root {
+  color-scheme: light;
+  --text: #001d21;
+  --muted: rgba(0, 29, 33, 0.6);
+  --border-strong: rgba(0, 29, 33, 0.2);
+  --bg: #ffffff;
+  --bg2: #f4f5f7;
+  --accent: #5b58d8;
+  --accent-hover: #4a47c4;
+  --success: #45a557;
+  --error: #e5484d;
+  --error-text: #ce2c31;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+  font: 14px/22px Murecho, system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+}
+main { max-width: 680px; margin: 0 auto; padding: 24px 24px 64px; }
+.brand { display: flex; align-items: center; gap: 10px; height: 40px; margin: 0 0 72px; font-size: 15px; font-weight: 500; }
+.brand img { width: 28px; height: 28px; }
+h1 { margin: 0 0 24px; font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.01em; }
+main p { margin: 0 0 24px; color: var(--muted); }
+main p.after { margin: 16px 0 0; font-size: 13px; text-align: center; }
+#status:empty { display: none; }
+#status { margin-top: 16px; }
+#status.ok, #status.bad {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px;
+  border: 1px solid var(--border-strong); border-radius: 8px; color: var(--text); font-weight: 500;
+}
+#status.ok::before, #status.bad::before {
+  content: ""; flex-shrink: 0; width: 16px; height: 16px; margin-top: 3px; border-radius: 50%;
+}
+#status.ok::before { background: var(--success); }
+#status.bad::before { background: var(--error); }
+[hidden] { display: none !important; }
+main {
+  --file-upload-accent: var(--accent);
+  --file-upload-accent-hover: var(--accent-hover);
+  --file-upload-danger: var(--error);
+  --file-upload-font: Murecho, system-ui, sans-serif;
+  --file-upload-bg: var(--bg);
+  --file-upload-border: var(--border-strong);
+}
+.uppy-Root, .uppy-Dashboard-inner { font-family: Murecho, system-ui, sans-serif; }
+/* Colour and font only: Uppy keeps its own layout. Its blue, where its CSS does not
+   read --uppy-color-primary, becomes our accent. main is 680px wide so the
+   Dashboard gets its own centred (md) layout on a desktop. */
+.uppy-Root .uppy-Dashboard-browse, .uppy-Root .uppy-DashboardContent-back,
+.uppy-Root .uppy-DashboardContent-addMore, .uppy-Root .uppy-Dashboard-Item-reSelect,
+.uppy-Root .uppy-StatusBar-actionBtn, .uppy-Root .uppy-StatusBar-actionBtn--done,
+.uppy-Root .uppy-StatusBar:not(.is-waiting) .uppy-StatusBar-actionBtn--upload { color: var(--accent); }
+.uppy-Root .uppy-Dashboard-browse:hover, .uppy-Root .uppy-Dashboard-browse:focus { border-bottom-color: var(--accent); }
+.uppy-Root .uppy-StatusBar-progress { background-color: var(--accent); }
+.uppy-Root .uppy-StatusBar.is-complete .uppy-StatusBar-progress { background-color: var(--success); }
+.uppy-Root .uppy-StatusBar.is-waiting .uppy-StatusBar-actionBtn--upload { background-color: var(--accent); }
+.uppy-Root .uppy-StatusBar.is-waiting .uppy-StatusBar-actionBtn--upload:hover { background-color: var(--accent-hover); }
+@media (max-width: 480px) {
+  main { padding: 16px 16px 32px; }
+  .brand { margin-bottom: 40px; }
+  h1 { font-size: 24px; line-height: 32px; }
+}

@@ -183,6 +183,10 @@ def test_get_shows_the_page_and_other_methods_are_refused():
     assert page.status_code == 200
     assert 'data-state="open"' in page.text
     assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    # the brand (Murecho, logo) is in the page itself, so it asks no other host
+    assert "{{" not in page.text and "\u2014" not in page.text
+    assert "font/woff2;base64," in page.text and 'src="data:image/png;base64,' in page.text
+    assert "font-src data:; img-src data:;" in page.headers["content-security-policy"]
     assert client.post(path, content=PDF).status_code == 405
     client.put(path, content=PDF)
     assert 'data-state="gone"' in client.get(path).text

@@ -8,31 +8,20 @@
 <link rel="stylesheet" href="{{BASE}}/assets/vendor/uppy/uppy.min.css">
 <link rel="stylesheet" href="{{BASE}}/assets/upload.css">
 <style>
-  :root { color-scheme: light dark; --fg: #111827; --muted: #6b7280; --line: #d1d5db; --accent: #4f46e5; --bg: #ffffff; --ok: #047857; --bad: #b91c1c; }
-  @media (prefers-color-scheme: dark) { :root { --fg: #f3f4f6; --muted: #9ca3af; --line: #374151; --accent: #9b99ff; --bg: #001d21; --ok: #34d399; --bad: #f87171; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; padding: 24px; }
-  main { width: 100%; max-width: 560px; }
-  h1 { font-size: 20px; font-weight: 600; margin: 0 0 8px; }
-  p { margin: 0 0 16px; color: var(--muted); }
-  #status { margin-top: 16px; min-height: 24px; }
-  .ok { color: var(--ok); } .bad { color: var(--bad); }
-  .uppy-Dashboard-inner { border-radius: 12px !important; }
-  [hidden] { display: none !important; }
-  main { --file-upload-accent: var(--accent); --file-upload-accent-hover: var(--accent); --file-upload-danger: var(--bad); --file-upload-bg: var(--bg); --file-upload-border: var(--line); --file-upload-font: inherit; }
+{{BRAND_CSS}}
 </style>
 </head>
 <body>
 <main data-state="{{STATE}}" data-base="{{BASE}}" data-max-batch="{{MAX_BATCH}}" data-max-file="{{MAX_FILE}}" data-max-files="{{MAX_FILES}}" data-part="{{PART}}">
+  <header class="brand"><img src="{{LOGO}}" alt="" width="28" height="28"><span>MCP Pro</span></header>
   <section id="open">
     <h1>Send files to Odoo</h1>
-    <p>Your AI assistant asked for these files. Drop them here, many at once or one zip, and they go straight into your Odoo. They do not pass through the chat.</p>
     <div id="drop"></div>
-    <div id="status" role="status" aria-live="polite"></div>
+    <p class="after">When it says done, go back to the chat.</p>
   </section>
   <section id="gone" hidden>
     <h1>This link no longer works</h1>
-    <p>{{GONE}} Ask your AI assistant for a new one.</p>
+    <p>{{GONE}} Ask the chat for a new one.</p>
   </section>
 </main>
 <script src="{{BASE}}/assets/vendor/uppy/uppy.min.js"></script>
@@ -47,49 +36,40 @@
   }
   var maxBatch = parseInt(main.dataset.maxBatch, 10);
   var maxFile = parseInt(main.dataset.maxFile, 10);
-  var status = document.getElementById("status");
   var mb = function (n) { return Math.round(n / 1048576) + " MB"; };
   var uppy = null;
 
-  function say(text, cls) { status.textContent = text; status.className = cls || ""; }
   function isZip(file) { return /\.zip$/i.test(file.name || ""); }
-  var gone = "This upload link has expired. Ask your AI assistant for a new one.";
+  var gone = "This link has expired. Ask the chat for a new one.";
 
   // The drop zone, its signing calls and the bucket requests are the shared
   // odoo-open-file-upload library's (upload.js); this page sets the limits
-  // and says things in its own words.
+  // and the few words that are ours.
   uppy = FileUpload.mount("#drop", {
     endpoint: main.dataset.base + "/s3",
     multipartFrom: parseInt(main.dataset.part, 10),
-    note: "Up to " + mb(maxBatch) + " in all. One file goes up to " + mb(maxFile) + "; a zip may be larger.",
-    height: 380,
-    dashboard: { theme: "auto", disableThumbnailGenerator: true },
+    dashboard: {
+      theme: "light",
+      disableThumbnailGenerator: true,
+      locale: { strings: { dropPasteFiles: "Drop your files %{browseFiles}", browseFiles: "or choose files", complete: "Done", uploadComplete: "Done" } }
+    },
     messages: {
-      too_large: "That file is over " + mb(maxFile) + ". Only a zip may be larger, up to " + mb(maxBatch) + ".",
-      over_budget: "This upload is full, or too many files are waiting. Let your assistant use them first.",
+      too_large: "Too large. Only a zip may be over " + mb(maxFile) + ".",
+      over_budget: "Too many files waiting. Try again later.",
       expired: gone, malformed: gone, bad_signature: gone,
-      unreachable: "The upload storage is not answering; try again.",
-      bad_response: "The upload storage is not answering; try again."
+      unreachable: "Storage is not answering. Try again.",
+      bad_response: "Storage is not answering. Try again."
     },
     uppy: {
       autoProceed: false,
       restrictions: { maxTotalFileSize: maxBatch, maxNumberOfFiles: parseInt(main.dataset.maxFiles, 10), minFileSize: 1 },
       onBeforeFileAdded: function (file) {
         if (file.size > maxFile && !isZip(file)) {
-          uppy.info(file.name + " is over " + mb(maxFile) + ". Only a zip may be larger.", "error", 6000);
+          uppy.info(file.name + ": too large. Only a zip may be over " + mb(maxFile) + ".", "error", 6000);
           return false;
         }
         return true;
       }
-    }
-  });
-  uppy.on("upload", function () { say("Sending..."); });
-  uppy.on("complete", function (result) {
-    var done = result.successful.length, failed = result.failed.length;
-    if (failed) {
-      say(done + " sent, " + failed + " did not arrive. Retry them above, or tell your assistant which ones are missing.", "bad");
-    } else if (done) {
-      say("Done. " + (done === 1 ? "The file has" : "All " + done + " files have") + " arrived. Go back to the chat and tell your assistant " + (done === 1 ? "it is" : "they are") + " there.", "ok");
     }
   });
 })();
