@@ -875,7 +875,7 @@ wheels = [
 
 [[package]]
 name = "mcp-server-odoo"
-version = "4.13.0"
+version = "4.13.2"
 source = { editable = "." }
 dependencies = [
     { name = "curl-cffi" },

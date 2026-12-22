@@ -11,6 +11,8 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.2] - 2026-12-22
+
 ### Fixed
 - `report_get` and `report_list` raised a refusal of their own (record not
   found, a report not in the Print menu, one that opens a form) with itself as
