@@ -38,6 +38,7 @@ from ..error_handling import ValidationError
 from ..error_sanitizer import ErrorSanitizer
 from ..odoo_connection import OdooConnectionError
 from ..schemas import FileGetResult
+from ..sizes import size_words
 from ._common import (
     _BINARY_UPLOAD_SEMAPHORE,
     _current_sub,
@@ -90,8 +91,9 @@ def _safe_name(name: str) -> str:
 def _check_size(size: int) -> None:
     if size > MAX_DOWNLOAD_BYTES:
         raise ValidationError(
-            f"The file is {size} bytes; the most this tool hands out is "
-            f"{MAX_DOWNLOAD_BYTES} bytes. Open it in Odoo instead."
+            f"The file is {size_words(size)}; the most this tool hands out is "
+            f"{size_words(MAX_DOWNLOAD_BYTES)}. Open it in Odoo instead.",
+            details={"size_bytes": size, "max_bytes": MAX_DOWNLOAD_BYTES},
         )
 
 

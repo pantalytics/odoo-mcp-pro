@@ -200,3 +200,35 @@ Decisions that changed with it:
   removed on the page) is no longer signed. Refusals are reason words
   (`too_large`, `over_budget`, `expired`, ...), which the page turns into
   sentences.
+
+## Update: the live test of 2026-12-22 (Unreleased)
+
+A test on production found four things; what changed for each:
+
+- **The bytes are checked before Odoo.** Every road into Odoo asks
+  `tools/file_content.checked_mime_type`: a program (`MZ`, `\x7fELF`, the
+  Mach-O magics, `#!`) is refused as `executable_refused`, an Image field
+  takes only an image (`not_an_image`), and an attachment is stored with the
+  type its bytes have when that is a known one the declared type disagrees
+  with (a zip-based type such as `.docx` keeps its declared type). Refusals
+  lead with the fixed word, `reason: sentence`.
+- **Zip member names are cleaned in the listing.** `../`, a leading `/`, a
+  drive letter and backslashes are taken out; such a member carries
+  `unsafe_name: true` and is used by its cleaned name (the raw path stays the
+  one read from the zip and the one its used marker is keyed on). Two members
+  that clean to one name each keep a name of their own, tagged as twins are.
+  A zip inside a zip is `zip_inside: true` and not opened.
+- **A second use says so.** A files-extension state that was taken leaves an
+  empty used marker (`_used/`, gone with the lifecycle rule); a whole batch
+  file used leaves one per name it was shown by. A second call then answers
+  `already_used`, and a file not there yet `not_arrived`. `UploadRefused`
+  carries the word as `reason`. The memory store remembers used states until
+  they would have expired.
+- **The direct link's text.** A presigned PUT can be repeated while it is
+  valid, and making it single-use needs a conditional PUT on the bucket
+  (`If-None-Match`), which nobody here has measured against Hetzner. So the
+  text changed instead: the link "works for an hour. Upload it once." A
+  second PUT before the call replaces the object; with a digest announced a
+  different file fails the digest check, and without one the last upload is
+  what is written. After the call the object is gone and a later PUT is
+  never read.

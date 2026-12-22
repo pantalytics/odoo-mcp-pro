@@ -25,6 +25,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .file_content import checked_mime_type
 from .upload_batch import BatchFileArgument
 
 
@@ -217,6 +218,11 @@ class BinaryToolsMixin:
                         raw_bytes = await fetch_bytes(source, max_bytes=MAX_BINARY_SIZE_BYTES)
                     if not raw_bytes:
                         raise ValidationError("Source produced zero bytes")
+                    checked_mime_type(
+                        raw_bytes,
+                        None,
+                        image_field=ftype == "image" or target_field.startswith("image_"),
+                    )
                     b64 = base64.b64encode(raw_bytes).decode("ascii")
                     success = await run_blocking(
                         connection, connection.write, model, [record_id], {target_field: b64}

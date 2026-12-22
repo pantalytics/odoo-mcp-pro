@@ -47,10 +47,20 @@ from odoo_open_file_upload.bucket import PRIVATE
 
 from .downloads import sha256_digest
 from .s3_sign import S3Settings
+from .sizes import size_words
 from .upload_batch_files import BatchFile, consume, find, list_batch, read_file
-from .upload_tokens import SignedBytes, batch_prefix, file_key, owner_id, token_secret
+from .upload_tokens import (
+    SignedBytes,
+    batch_prefix,
+    file_key,
+    owner_id,
+    token_secret,
+    used_marker,
+)
 from .uploads import (
+    ALREADY_USED,
     MAX_UPLOAD_BYTES,
+    NOT_ARRIVED,
     UPLOAD_PATH,
     UPLOAD_TTL_SECONDS,
     Received,
@@ -58,6 +68,9 @@ from .uploads import (
     UploadStore,
     file_digest,
 )
+
+_TAKEN = "taken"
+"""The used marker a files-extension state leaves when its files are taken."""
 
 BATCH_TTL_SECONDS = 12 * 3600
 """How long a batch can be used: long enough to work through a thousand
@@ -218,7 +231,9 @@ class S3UploadStore:
         entries = [[str(f["id"]), int(f["size"]), file_digest(f)] for f in files]
         for file_id, size, _ in entries:
             if not 0 < size <= MAX_UPLOAD_BYTES:
-                raise UploadRefused(f"File {file_id} must be 1 to {MAX_UPLOAD_BYTES} bytes")
+                raise UploadRefused(
+                    f"File {file_id} must be between 1 byte and {size_words(MAX_UPLOAD_BYTES)}"
+                )
         state, grant = self._issue("s", owner, c=call, f=entries)
         targets = []
         for (file_id, size, _), f in zip(entries, files, strict=True):
@@ -272,10 +287,9 @@ class S3UploadStore:
             except BucketError as e:
                 if e.reason != "not_found":
                     raise
-                raise UploadRefused(
-                    "The file has not arrived yet, or was used already. If it is still "
-                    "being sent, wait for it to finish, then call again with the same state."
-                ) from None
+                if self._exists(used_marker(grant.prefix, _TAKEN)):
+                    raise UploadRefused(ALREADY_USED, "already_used") from None
+                raise UploadRefused(NOT_ARRIVED, "not_arrived") from None
             keys.append(key)
             files[file_id] = data
         try:
@@ -284,6 +298,12 @@ class S3UploadStore:
                     raise UploadRefused(f"File {file_id} is not the size announced")
                 if digest and sha256_digest(files[file_id]) != digest:
                     raise UploadRefused(f"File {file_id} does not match its digest")
+            # The objects go below; this empty one says they were used, so a
+            # second call hears "already used", not "not arrived".
+            try:
+                self.bucket.put(used_marker(grant.prefix, _TAKEN), b"")
+            except BucketError:
+                pass  # only the wording of a second call depends on it
         finally:
             self._forget(keys)
         return files
@@ -294,7 +314,10 @@ class S3UploadStore:
         A batch of more than one file (or a zip) is worked through with
         ``file_batch_list`` instead; this says so.
         """
-        files = await self.batch_files(state_id, owner)
+        prefix = self._open(state_id, "b", owner).prefix
+        files, markers = await asyncio.to_thread(list_batch, self.bucket, prefix)
+        if not files and markers:
+            raise UploadRefused(ALREADY_USED, "already_used")
         if not files:
             raise UploadRefused(
                 "Nothing has arrived yet. If the user is still sending, wait for them to "
@@ -321,8 +344,8 @@ class S3UploadStore:
         prefix = self._open(batch, "b", owner).prefix
 
         def run() -> Tuple[BatchFile, bytes]:
-            files, _ = list_batch(self.bucket, prefix)
-            file = find(files, name)
+            files, markers = list_batch(self.bucket, prefix)
+            file = find(files, name, prefix, markers)
             return file, read_file(self.bucket, file)
 
         return await asyncio.to_thread(run)
@@ -337,6 +360,15 @@ class S3UploadStore:
             return
         for key in gone:
             self.ledger.release(key)
+
+    def _exists(self, key: str) -> bool:
+        try:
+            b"".join(self.bucket.open_stream(key))
+        except BucketError as e:
+            if e.reason == "not_found":
+                return False
+            raise
+        return True
 
     def _forget(self, keys: List[str]) -> None:
         for key in keys:

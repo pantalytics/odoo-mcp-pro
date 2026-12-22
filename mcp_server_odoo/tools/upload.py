@@ -37,6 +37,7 @@ from ..downloads import sha256_digest
 from ..error_handling import ValidationError
 from ..error_sanitizer import ErrorSanitizer
 from ..odoo_connection import OdooConnectionError
+from ..sizes import size_words
 from ..uploads import (
     FILE_ARGUMENT_SCHEMA,
     MAX_UPLOAD_BYTES,
@@ -54,6 +55,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .file_content import checked_mime_type
 from .files import _safe_name, attachment_content_field, sniff_mime_type
 from .upload_batch import BatchFileArgument, batch_page_link, maybe_await
 
@@ -76,8 +78,8 @@ def upload_link(state_id: str, target: Dict[str, Any], file: Dict[str, Any]) -> 
     )
     message = (
         f"Nothing is written yet. Upload the file's bytes ({file['size']} bytes exactly) "
-        f"to this link, which works for an hour and takes one upload. Put the file's "
-        f"local path, shell-quoted, in place of PATH_TO_FILE:\n{curl}\n"
+        f"to this link, which works for an hour. Upload it once. Put the file's local "
+        f"path, shell-quoted, in place of PATH_TO_FILE:\n{curl}\n"
         f"Then call file_upload again with the same arguments and "
         f'upload_id="{state_id}". Do not paste the file\'s content anywhere. If you '
         f"cannot run a command, ask the user for a public URL and use binary_field_set."
@@ -111,7 +113,9 @@ def _check_file(file: Dict[str, Any]) -> None:
         raise ValidationError("`file.mimeType` must be a MIME type such as application/pdf")
     if size > MAX_UPLOAD_BYTES:
         raise ValidationError(
-            f"The file is {size} bytes; the most this tool takes is {MAX_UPLOAD_BYTES} bytes"
+            f"The file is {size_words(size)}; the most this tool takes is "
+            f"{size_words(MAX_UPLOAD_BYTES)}",
+            details={"size_bytes": size, "max_bytes": MAX_UPLOAD_BYTES},
         )
 
 
@@ -416,6 +420,12 @@ class UploadToolsMixin:
         data: bytes,
     ) -> CallToolResult:
         name = _safe_name(str(file.get("name") or f"file-{file['id']}"))
+        image_field = False
+        if field_name:
+            fields_info = await run_blocking(connection, connection.fields_get, model)
+            info = fields_info.get(field_name) if isinstance(fields_info, dict) else None
+            image_field = (info or {}).get("type") == "image" or field_name.startswith("image_")
+        mime_type = checked_mime_type(data, file.get("mimeType"), image_field=image_field)
         b64 = base64.b64encode(data).decode("ascii")
         base_url = (
             getattr(connection, "_base_url", None)
@@ -432,8 +442,8 @@ class UploadToolsMixin:
         else:
             content = await attachment_content_field(connection)
             vals = {"name": name, content: b64, "res_model": model, "res_id": record_id}
-            if file.get("mimeType"):
-                vals["mimetype"] = file["mimeType"]
+            if mime_type != "application/octet-stream" or file.get("mimeType"):
+                vals["mimetype"] = mime_type
             attachment_id = await run_blocking(connection, connection.create, "ir.attachment", vals)
             message = (
                 f"Attached {name} ({len(data)} bytes, SHA-256 {sha256_digest(data)}) "

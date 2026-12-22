@@ -15,6 +15,8 @@ from mcp_server_odoo.odoo_connection import OdooConnection
 from mcp_server_odoo.tools import _common, binary
 from tests.test_tools_offload import _make_handler
 
+PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"p" * 16
+
 
 def _connection(seen):
     conn = MagicMock(spec=OdooConnection)
@@ -47,7 +49,7 @@ async def test_slot_is_free_during_the_checks_and_held_for_the_write(monkeypatch
 
     async def fake_fetch(source, *, max_bytes):
         seen.append(("fetch", _common._BINARY_UPLOAD_SEMAPHORE._value))
-        return b"png"
+        return PNG_BYTES
 
     monkeypatch.setattr(binary, "fetch_bytes", fake_fetch)
     handler, _app = _make_handler(_connection(seen))
@@ -57,9 +59,9 @@ async def test_slot_is_free_during_the_checks_and_held_for_the_write(monkeypatch
         "res.partner", 1, "image_1920", "https://example.com/a.png"
     )
 
-    assert result["size_bytes"] == 3
+    assert result["size_bytes"] == len(PNG_BYTES)
     # The caller can compare what was written with the file it meant (#238).
-    assert result["sha256"] == sha256_digest(b"png")
+    assert result["sha256"] == sha256_digest(PNG_BYTES)
     assert result["sha256"] in result["message"]
     assert dict(seen) == {
         "read": full,
@@ -75,7 +77,7 @@ async def test_missing_record_is_refused_before_anything_is_downloaded(monkeypat
 
     async def fake_fetch(source, *, max_bytes):
         fetched.append(source)
-        return b"png"
+        return PNG_BYTES
 
     monkeypatch.setattr(binary, "fetch_bytes", fake_fetch)
     handler, _app = _make_handler(_connection([]))

@@ -40,6 +40,7 @@ from starlette.routing import Route
 
 from . import upload_brand
 from .downloads import FILES_EXTENSION, sha256_digest
+from .sizes import size_words
 
 UPLOAD_PATH = "/uploads/{token}"
 """Where the client sends a file's bytes, below the server's public address."""
@@ -87,7 +88,21 @@ FILE_ARGUMENT_SCHEMA: Dict[str, Any] = {
 
 
 class UploadRefused(Exception):
-    """The retry does not match what was asked for, or the bytes are wrong."""
+    """The retry does not match what was asked for, or the bytes are wrong.
+
+    ``reason`` is a fixed word a caller can branch on (``already_used``,
+    ``not_arrived``); it leads the message when set."""
+
+    def __init__(self, message: str, reason: Optional[str] = None):
+        super().__init__(f"{reason}: {message}" if reason else message)
+        self.reason = reason
+
+
+ALREADY_USED = "This upload was already used. Ask for a new link."
+NOT_ARRIVED = (
+    "The file has not arrived yet. If it is still being sent, wait for it to finish, "
+    "then call file_upload again with the same upload_id."
+)
 
 
 @dataclass
@@ -167,6 +182,7 @@ class UploadStore:
         self._clock = clock
         self._states: Dict[str, _State] = {}
         self._targets: Dict[str, _Expected] = {}
+        self._spent: Dict[str, float] = {}  # used states, until they would have expired
 
     def ask(self, owner: str, call: str, files: List[Dict[str, Any]]) -> tuple:
         """Open a state for ``files``. Returns (request_state, upload targets)."""
@@ -254,7 +270,7 @@ class UploadStore:
             if not data:
                 return "the file is empty"
             if len(data) > MAX_UPLOAD_BYTES:
-                return f"the file is over {MAX_UPLOAD_BYTES} bytes"
+                return f"the file is over {size_words(MAX_UPLOAD_BYTES)}"
         elif len(data) != target.size:
             return f"expected {target.size} bytes, got {len(data)}"
         if target.size is None:
@@ -282,19 +298,19 @@ class UploadStore:
         """
         self._expire()
         state = self._states.get(state_id)
+        if state is None and state_id in self._spent:
+            raise UploadRefused(ALREADY_USED, "already_used")
         if state is None:
             raise UploadRefused("This upload has expired or does not exist; call the tool again")
         if state.used:
-            raise UploadRefused("This upload was already used")
+            raise UploadRefused(ALREADY_USED, "already_used")
         if state.owner != owner or state.call != call:
             raise UploadRefused("This upload belongs to another call")
         waiting = [t.file_id for t in state.files if t.data is None]
         if waiting:
-            raise UploadRefused(
-                "The file has not arrived yet. If the user is still sending it, wait for "
-                "them to finish, then call again with the same upload_id."
-            )
+            raise UploadRefused(NOT_ARRIVED, "not_arrived")
         state.used = True
+        self._spent[state_id] = state.expires_at
         files: Dict[str, Received] = {}
         try:
             for target in state.files:
@@ -309,6 +325,8 @@ class UploadStore:
         now = self._clock()
         for state_id in [s for s, st in self._states.items() if st.expires_at <= now]:
             self._drop(state_id)
+        for state_id in [s for s, until in self._spent.items() if until <= now]:
+            del self._spent[state_id]
 
     def _drop(self, state_id: str) -> None:
         state = self._states.pop(state_id, None)
