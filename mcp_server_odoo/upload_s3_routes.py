@@ -34,6 +34,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response
 from starlette.routing import Route
 
+from . import upload_brand
 from .uploads import MAX_UPLOAD_BYTES, UploadRefused
 
 if TYPE_CHECKING:
@@ -62,7 +63,7 @@ def _page_headers(bucket_origin: str) -> dict:
         "Referrer-Policy": "no-referrer",
         "Content-Security-Policy": (
             "default-src 'none'; script-src 'self' 'unsafe-inline'; "
-            "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; "
             f"connect-src 'self' {bucket_origin}; frame-ancestors 'none'; "
             "base-uri 'none'; form-action 'none'"
         ),
@@ -115,6 +116,7 @@ def s3_upload_route(store: "S3UploadStore") -> Route:
                 "{{PART}}": str(PART_BYTES),
             }.items():
                 body = body.replace(name, value)
+            body = upload_brand.apply(body)
             return HTMLResponse(body, headers=_page_headers(store.bucket_origin))
         if rest.startswith("/s3/") and request.method == "POST":
             operation = rest[len("/s3/") :]
