@@ -140,6 +140,8 @@ class ReportToolsMixin:
             connection, access_controller = await self._report_context(connection_selector)
             record_name = await self._record_name(connection, access_controller, model, record_id)
             menu = await print_menu(connection, model, record_id)
+        except ValidationError:
+            raise
         except Exception as e:
             raise _as_tool_error(e, "list the reports") from e
         entries = [
@@ -236,6 +238,8 @@ class ReportToolsMixin:
                 ctx,
                 note=note,
             )
+        except ValidationError:
+            raise
         except Exception as e:
             raise _as_tool_error(e, "print the report") from e
 
@@ -250,9 +254,12 @@ class ReportToolsMixin:
 
 
 def _as_tool_error(e: Exception, doing: str) -> ValidationError:
-    """The file tools' error mapping (see files.py)."""
-    if isinstance(e, ValidationError):
-        return e
+    """The file tools' error mapping (see files.py), always a new error.
+
+    The caller raises it ``from e``; a ValidationError handed back as itself
+    became its own ``__cause__``, a loop that hung the hosted server's event
+    loop on 2026-12-21. A ValidationError is re-raised before this is called.
+    """
     if isinstance(e, AccessControlError):
         return ValidationError(f"AccessError: {e}")
     if isinstance(e, OdooConnectionError):
