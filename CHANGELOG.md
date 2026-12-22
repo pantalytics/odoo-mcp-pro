@@ -11,6 +11,15 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.3] - 2026-12-22
+
+### Fixed
+- `report_get` and `report_list` raised a refusal of their own (record not
+  found, a report not in the Print menu, one that opens a form) with itself as
+  its cause. Anything that follows the cause chain then never ends: on the
+  hosted service that hung every tool call for five and a half hours on 2026-12-21. A new
+  test runs every tool against a failing Odoo and checks each error chain ends.
+
 ## [4.13.2] - 2026-12-22
 
 ### Changed
