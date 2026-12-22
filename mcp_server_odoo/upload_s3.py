@@ -63,8 +63,8 @@ BATCH_TTL_SECONDS = 12 * 3600
 """How long a batch can be used: long enough to work through a thousand
 files, inside the bucket's one-day lifecycle rule."""
 
-MAX_BATCH_BYTES = 500 * 1024 * 1024
-"""One batch: many files or one zip (ADR "Limits")."""
+MAX_BATCH_BYTES = 10 * 1024**3
+"""One batch: many files or one zip, up to 10 GiB (owner, 2026-12-22; ADR "Limits")."""
 
 MAX_SIGNED_PER_OWNER = 2 * MAX_BATCH_BYTES
 """What one person may have signed for and not yet used."""

@@ -11,6 +11,13 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.4] - 2026-12-22
+
+### Changed
+- An upload batch (many files or one zip) takes up to 10 GiB, was 500 MB.
+  One file into Odoo stays at most 25 MB. Uploads in the bucket still go
+  after a day, and as soon as they are used.
+
 ## [4.13.3] - 2026-12-22
 
 ### Fixed
