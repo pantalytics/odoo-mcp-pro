@@ -73,7 +73,7 @@ presigned part URLs.
 
 ## Limits
 
-500 MB per batch, the per-file cap unchanged at first (25 MB, raised once Odoo's
+10 GiB per batch (500 MB until 2026-12-22), the per-file cap unchanged at first (25 MB, raised once Odoo's
 side is measured), a cap per person on what is signed and not yet used. The
 existing per-owner and global caps move from bytes held to bytes signed for.
 
