@@ -11,6 +11,8 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.13.5] - 2026-12-22
+
 ### Fixed
 - A file going into Odoo (`file_upload` direct, by page or from a batch, and
   `binary_field_set`) is checked by its first bytes. A program (a real Windows
