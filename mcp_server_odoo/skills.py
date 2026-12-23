@@ -222,8 +222,9 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
     async def skill_find(question: str) -> Dict[str, object]:
         """Return the Odoo skill most relevant to a question, with its content.
 
-        Use before a domain workflow (selling, buying, inventory, ...) to get
-        the reference guide in one call. If nothing comes back, try
+        Useful when the user asks how to do a task in an Odoo domain
+        (selling, buying, inventory, ...): the reference guide in one call.
+        If nothing comes back, try
         `skill_get(name)` with a guessed name.
 
         Args:
@@ -272,7 +273,7 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
     async def skill_get(name: str) -> str:
         """Read an Odoo workflow skill (SKILL.md) by name, e.g. "selling".
 
-        Load it as context before a multi-step workflow in that domain.
+        Useful for a multi-step task in that domain.
         Returns an empty string for an unknown name.
         """
         path = skill_by_name.get(name)
