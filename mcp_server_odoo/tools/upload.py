@@ -169,61 +169,44 @@ class UploadToolsMixin:
             """Put a file the user gave you into Odoo: as an attachment on a record,
             or into a binary/image field.
 
-            Use this for: a PDF, receipt, photo or spreadsheet the user dropped
-            in the chat that belongs on a sale order, invoice, lead, contact,
-            task. Pass the file object your client gives you for the upload;
-            its bytes go to the server directly and never through you. Do NOT
-            base64-encode a file or paste its content.
+            For a PDF, receipt, photo or spreadsheet from the chat that belongs on
+            a record. Pass the file object your client gives you; its bytes go to
+            the server directly. Never base64-encode, paste or retype a file's
+            content.
 
-            Without `field_name` the file becomes an attachment on the record
-            (it shows in the record's chatter and attachments). With
-            `field_name` it is written into that Binary/Image field and
-            replaces what was there (e.g. product.template image_1920).
+            Without `field_name` the file becomes an attachment (shown in the
+            chatter). With `field_name` it replaces that Binary/Image field
+            (e.g. product.template image_1920).
 
-            The user put a file in the chat but your client gives you no file
-            object (most chats): call without `file`. You get a link to a page
-            where the user drops the file; give them the link, and when they
-            say it is done call again with the same arguments and `upload_id`.
-            Never paste or retype a file's content. On a server with an
-            upload bucket that page takes many files or a zip: list them
-            with file_batch_list and pass each as `batch_file`.
+            No file object from your client (most chats): call without `file`.
+            You get a link to an upload page; give it to the user, and when they
+            say it is done, call again with the same arguments and `upload_id`.
+            On a server with an upload bucket that page takes many files or a
+            zip: list them with file_batch_list and pass each as `batch_file`.
 
-            Two ways in, and the user may choose: `via="direct"` takes the
-            file the client passes here; `via="page"` gives a link to a page
-            to drop one file, many, or a zip on. Unset, a file object means
-            direct and no file means the page; offer the user the other one
-            when it fits better ("I can take it here, or give you a page for
-            many files or a zip").
+            `via`: "direct" takes the file passed here, "page" gives the link.
+            Unset, a file object means direct, no file means the page. Offer the
+            user the other way when it fits better (e.g. many files or a zip).
 
-            A file on disk (you have a shell, the client gives you no file
-            object): describe it yourself, {"id": "f1", "name": "bon.pdf",
-            "mimeType": "application/pdf", "size": <bytes>}, plus
-            {"digest": {"algorithm": "sha-256", "value": <base64url, no
-            padding>}} if you can. The answer is an upload link and an
-            `upload_id`: PUT the file there with the curl command it gives,
-            then call this tool again with the same arguments and `upload_id`.
-            The bytes never pass through you.
+            A file on disk (you have a shell): describe it yourself, {"id": "f1",
+            "name": "bon.pdf", "mimeType": "application/pdf", "size": <bytes>},
+            plus {"digest": {"algorithm": "sha-256", "value": <base64url, no
+            padding>}} if you can. You get an upload link and `upload_id`: PUT
+            the file with the curl command given, then call again with the same
+            arguments and `upload_id`.
 
             Args:
-                model: Odoo model of the record, e.g. 'sale.order'.
-                record_id: ID of the record.
-                file: The file to upload, as your client provides it, or as you
-                    describe a file on disk. Leave it out for an upload page.
-                field_name: Optional. A Binary or Image field to write instead
-                    of adding an attachment.
-                upload_id: Only on the second call after an upload link: the
-                    `upload_id` the first call gave you.
-                batch_file: One file of an upload batch, {"batch": <batch id>,
-                    "name": <name from file_batch_list>}, in place of `file`.
-                via: Optional. "direct" (the file object you pass) or "page"
-                    (a link for the user). Unset: chosen from `file`.
-                connection: Optional. Target a specific Odoo connection by the
-                    id from server_info_get's `connections` list. Hosted
-                    multi-tenant only; ignored when self-hosting.
+                file: The client's file object, or your description of a file on
+                    disk. Omit for an upload page.
+                field_name: A Binary or Image field to write instead of attaching.
+                upload_id: Only on the call after an upload link.
+                batch_file: {"batch": <batch id>, "name": <name from
+                    file_batch_list>}, in place of `file`.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                The attachment's id (or the field written), the file's name,
-                size and SHA-256, and the record's URL.
+                The attachment id (or field written), file name, size, SHA-256 and
+                the record URL.
             """
             if via == "direct" and file is None and not upload_id:
                 raise ValidationError(

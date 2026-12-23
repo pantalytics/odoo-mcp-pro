@@ -222,21 +222,16 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
     async def skill_find(question: str) -> Dict[str, object]:
         """Return the Odoo skill most relevant to a question, with its content.
 
-        Prefer this tool — it picks the right skill by keyword match
-        and returns its full markdown guide in one call. Use when
-        you're about to execute a domain workflow (selling, buying,
-        inventory, etc.) and want the reference material first.
-
-        If `skill_find` returns nothing, fall back to `skill_get(name)`
-        with a guessed name.
+        Use before a domain workflow (selling, buying, inventory, ...) to get
+        the reference guide in one call. If nothing comes back, try
+        `skill_get(name)` with a guessed name.
 
         Args:
-            question: The user's question or task description, any language.
+            question: The user's question or task, any language.
 
         Returns:
-            {name, description, content} of the best match, or an
-            empty dict if nothing matched. If multiple skills matched,
-            `alternatives` lists other candidate names.
+            {name, description, content} of the best match, `alternatives`
+            when several matched, or {} when none did.
         """
         scored: List[Tuple[int, str]] = []
         for name, pattern in trigger_map:
@@ -275,17 +270,10 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
         ),
     )
     async def skill_get(name: str) -> str:
-        """Read an Odoo workflow skill by name.
+        """Read an Odoo workflow skill (SKILL.md) by name, e.g. "selling".
 
-        Returns the full SKILL.md content — load this as context before
-        executing a multi-step workflow in that domain.
-
-        Args:
-            name: Skill name as returned by `skill_find` (e.g. "selling").
-
-        Returns:
-            The markdown body of the SKILL.md file. Empty string if
-            the skill name is not known.
+        Load it as context before a multi-step workflow in that domain.
+        Returns an empty string for an unknown name.
         """
         path = skill_by_name.get(name)
         _notify(on_call, "skill_get", name if path is not None else None)

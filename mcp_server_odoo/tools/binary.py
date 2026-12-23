@@ -54,49 +54,28 @@ class BinaryToolsMixin:
             batch_file: Optional[BatchFileArgument] = None,
             connection: Optional[str] = None,
         ) -> BinaryFieldResult:
-            """Upload bytes into a Binary or Image field on an existing record.
+            """Write bytes from a URL into a Binary or Image field of a record.
 
-            Use this for: avatar/logo on res.partner, product images on product.template,
-            company logo, attachment bytes on custom Binary fields.
+            For a partner avatar, product image, company logo or a custom binary
+            field. `source` must be an http(s) URL (max 25 MB); the server fetches
+            it. Never base64-encode a file and pass it through yourself. A user
+            with a local file and no URL: use file_upload, or have them share a
+            direct download link first.
 
-            IMPORTANT — bytes must NOT pass through the model. `source` must be an
-            http(s) URL; the server fetches the bytes from that URL directly and
-            streams them to Odoo. Do NOT base64-encode a local file and paste it
-            into this call — LLMs are for reasoning, not binary transport.
-
-            If the user has a local file without a URL, direct them to upload it
-            somewhere reachable first: a Google Drive share link (direct download),
-            Dropbox direct link, S3 pre-signed URL, Imgur, etc. They then give you
-            the URL.
-
-            For BULK import of files/documents into Odoo, use the Documents app
-            (`documents.document`) — users can drop files into a Documents folder
-            directly through the Odoo UI or a share-link, and you can then query
-            the resulting records via record_search.
-
-            For res.partner avatars: pass field_name='image_1920'. The avatar_*
-            fields are computed from image_1920 and auto-resize. If you pass
-            'avatar_1920' this tool auto-redirects to 'image_1920' and warns.
-
-            For a file the user gave you in the chat, use file_upload: it
-            puts the file on a record (or into a binary field) without a URL
-            and without the bytes passing through you. A file from an upload
-            batch (file_batch_list) goes in with `batch_file` in place of
-            `source`, e.g. product images matched by their file names.
+            For a partner avatar use field_name='image_1920' (avatar_* fields are
+            computed from it; 'avatar_1920' is redirected with a warning). To bring
+            in many documents, the Documents app (`documents.document`) is often
+            better: the user drops files there in Odoo.
 
             Args:
-                model: Odoo model name (e.g. 'res.partner', 'product.template')
-                record_id: ID of the record to update
-                field_name: Binary or Image field name on that model
-                source: http(s) URL the server will fetch. Max 25 MB.
+                source: http(s) URL the server fetches.
                 batch_file: Instead of `source`: {"batch": <batch id>, "name":
-                    <name from file_batch_list>}, one file of an upload batch.
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                    <name from file_batch_list>}, e.g. product images matched by
+                    file name.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Written field name, size in bytes, SHA-256 of the bytes, and record URL.
+                Field written, size, SHA-256 and record URL.
             """
             result = await self._handle_set_binary_field_tool(
                 model, record_id, field_name, source, connection, batch_file=batch_file

@@ -86,42 +86,31 @@ class ExportToolsMixin:
         ) -> ExportResult:
             """Export many records as compact CSV text (Odoo's Export feature).
 
-            Use this for a large list of rows (thousands of order lines,
-            journal items, stock quants) that the user wants in a spreadsheet
-            or file, or that you must check row by row. The header comes once,
-            so each row is much smaller than in record_search. For totals per
-            group, use record_aggregate instead. Write the csv text to a file
-            when the user wants a file.
+            For long lists (thousands of order lines, journal items, quants) the
+            user wants as a file or you must check row by row: the header comes
+            once, so rows are much smaller than in record_search. For totals per
+            group use record_aggregate. Write the csv to a file when the user
+            wants a file.
 
             Args:
-                model: The Odoo model name, e.g. 'sale.order.line'.
-                fields: Columns to export. Use '/' to follow a relation, as in
-                    Odoo's Export dialog: ['order_id/name', 'product_id/default_code',
-                    'order_id/partner_shipping_id/city', 'product_uom_qty'].
-                    A relation without a subfield gives its display name.
-                    'id' (or '.id') is the database id, 'partner_id/id' the
-                    partner's. External ids are not exported: Odoo creates
-                    missing ones during export, which writes to the database.
-                    A column whose first field the model does not have is left
-                    out and named in `warnings`.
-                domain: Odoo domain filter, same format as record_search.
-                order: Sort order, e.g. 'date_order desc, id'. Default 'id',
-                    so pages do not overlap.
-                limit: Records per page. Default and maximum: the server's
-                    record limit; a larger value gives the maximum.
-                offset: Number of records to skip, for the next page.
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                fields: Columns, with '/' to follow a relation as in Odoo's Export
+                    dialog, e.g. ['order_id/name', 'product_id/default_code',
+                    'product_uom_qty']. A relation alone gives its display name.
+                    'id' or '.id' is the database id. External ids are not exported
+                    (Odoo would create missing ones, a database write). Unknown
+                    columns are left out and named in `warnings`.
+                domain: Same format as record_search.
+                order: Default 'id', so pages do not overlap.
+                limit: Records per page; at most the server's record limit.
+                offset: Records to skip, for the next page.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                `csv` with a header line and one line per row. Values are in
-                Odoo's export format: selection labels, display names, dates as
-                YYYY-MM-DD, datetimes in UTC. A one2many subfield path (e.g.
-                'order_line/product_id') adds one row per line, so the csv can
-                hold more rows than `records`. `has_more` tells you whether to
-                page on; a page too large to read is cut short and `message`
-                says the offset to go on from.
+                `csv` with a header line. Values in Odoo's export format (selection
+                labels, display names, dates YYYY-MM-DD, datetimes UTC). A one2many
+                subfield path adds one row per line, so csv rows can exceed
+                `records`. `has_more` says whether to page on; a page too large is
+                cut short and `message` gives the offset to continue from.
             """
             result = await self._handle_export_tool(
                 model, fields, domain, order, limit, offset, connection

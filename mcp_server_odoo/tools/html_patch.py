@@ -66,34 +66,24 @@ class HtmlPatchToolsMixin:
             connection: Optional[str] = None,
         ) -> HtmlPatchResult:
             """Change part of an html field (a Knowledge article body, a task or
-            product description) without sending the whole field again.
+            product description) without sending the whole field.
 
             Operations:
             - append: add `html` at the end.
-            - replace_text: replace `find`, an exact passage of the field's
-              stored HTML (tags included), by `html`. It must occur exactly
-              once; otherwise nothing is written and the count is given.
-              Pass html="" to delete the passage.
-            - replace_section: replace the content under the heading whose
-              text is `heading` (h1 to h6, case and spacing ignored), up to
-              the next heading of the same or a higher level, by `html`. The
-              heading stays. Refused when no heading or several match.
+            - replace_text: replace `find`, an exact passage of the stored HTML
+              (tags included), by `html`. It must occur exactly once, else nothing
+              is written and the count is given. html="" deletes the passage.
+            - replace_section: replace the content under the heading whose text is
+              `heading` (h1-h6, case and spacing ignored), up to the next heading
+              of the same or higher level, by `html`. The heading stays. Refused
+              when no heading or several match.
 
-            The record is checked just before and after the write, so an
-            edit made at the same moment is reported, not prevented.
-            To rewrite the whole field, use record_update.
+            A concurrent edit is reported, not prevented. To rewrite the whole
+            field, use record_update.
 
             Args:
-                model: The Odoo model, e.g. 'knowledge.article'.
-                record_id: The record's ID.
                 field: An html field, e.g. 'body' or 'description'.
-                operation: append, replace_text or replace_section.
-                html: The HTML to add or to put in place.
-                find: For replace_text: the exact passage to replace.
-                heading: For replace_section: the heading's text.
-                connection: Optional. Target a specific Odoo connection by the
-                    id from server_info_get's `connections` list. Hosted
-                    multi-tenant only; ignored when self-hosting.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
                 What changed, the field's new length and the record URL.

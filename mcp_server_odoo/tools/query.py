@@ -81,24 +81,14 @@ class QueryToolsMixin:
             """Search for records in an Odoo model.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                domain: Odoo domain filter as JSON text, e.g.
-                    '[["is_company", "=", true]]'. Omit for all records.
-                fields: Field names, e.g. ["field1", "field2"]. Omit for a smart
-                    selection of common fields. ["__all__"] returns ALL fields
-                    (warning: may cause serialization errors). A name the model
-                    does not have is left out and named in `warnings`.
-                limit: Maximum number of records to return
-                offset: Number of records to skip
-                order: Sort order (e.g., 'name asc')
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                fields: ["__all__"] may cause serialization errors. Unknown names
+                    are left out and named in `warnings`.
+                order: e.g. 'name asc'.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Search results with records, total count, and pagination info.
-                A large answer is cut short: `has_more` and `next_offset` say
-                where to continue.
+                Records, total count and paging info. A large answer is cut short:
+                `has_more` and `next_offset` say where to continue.
             """
             result = await self._handle_search_tool(
                 model, domain, fields, limit, offset, order, connection
@@ -121,44 +111,16 @@ class QueryToolsMixin:
             fields: FieldsArg = None,
             connection: Optional[str] = None,
         ) -> RecordResult:
-            """Get a specific record by ID with smart field selection.
+            """Get one record by ID.
 
-            This tool supports selective field retrieval to optimize performance and response size.
-            By default, returns a smart selection of commonly-used fields based on the model's field metadata.
-
-            Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                record_id: The record ID
-                fields: Field selection options:
-                    - None (default): Returns smart selection of common fields
-                    - ["field1", "field2", ...]: Returns only specified fields
-                    - ["__all__"]: Returns ALL fields (warning: can be very large)
-                    A name the model does not have is left out and named in `warnings`.
-
-            Workflow for field discovery:
-            1. To see all available fields for a model, use the resource:
-               read("odoo://res.partner/fields")
-            2. Then request specific fields:
-               record_get("res.partner", 1, fields=["name", "email", "phone"])
-
-            Examples:
-                # Get smart defaults (recommended)
-                record_get("res.partner", 1)
-
-                # Get specific fields only
-                record_get("res.partner", 1, fields=["name", "email", "phone"])
-
-                # Get ALL fields (use with caution)
-                record_get("res.partner", 1, fields=["__all__"])
+            Without `fields` you get a smart selection of common fields, with
+            field statistics in the metadata. ["__all__"] returns every field (can
+            be very large). A name the model does not have is left out and named
+            in `warnings`. To see a model's fields, read the resource
+            odoo://<model>/fields.
 
             Args:
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
-
-            Returns:
-                Record data with requested fields. When using smart defaults,
-                includes metadata with field statistics.
+                connection: Optional connection id from server_info_get (hosted only).
             """
             result = await self._handle_get_record_tool(model, record_id, fields, connection)
             self._track_usage(_current_sub.get(), "record_get")

@@ -113,35 +113,27 @@ class AggregateToolsMixin:
         ) -> AggregateResult:
             """Group records and compute totals in Odoo (read_group).
 
-            Use this for reports instead of paging through records: revenue per
-            product per month, quantity per location, invoice count per
-            customer. Odoo does the math; you get one compact row per group.
+            For reports instead of paging through records: revenue per product
+            per month, quantity per location, invoices per customer. You get one
+            row per group.
 
             Args:
-                model: The Odoo model name, e.g. 'account.move.line'.
-                groupby: Up to 3 fields to group by. Use 'field:granularity'
-                    for dates (day, week, month, quarter, year), e.g.
-                    ['product_id', 'date:month']. Omit for one grand-total row.
-                aggregates: Totals per group as 'field:function', e.g.
-                    ['price_subtotal:sum', 'quantity:sum', 'partner_id:count_distinct'].
-                    Functions: sum, avg, min, max, count, count_distinct,
-                    bool_and, bool_or. The record count ('__count') is always
-                    included. A total over a field the model does not have is
-                    left out and named in `warnings`.
-                domain: Odoo domain filter, same format as record_search.
-                order: Sort groups by a groupby or aggregate spec, e.g.
-                    'price_subtotal:sum desc' for a top-N list.
-                limit: Maximum groups to return. Above the server's record limit
-                    you get the limit; `limit` in the result says which.
-                offset: Number of groups to skip, for the next page.
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                groupby: Up to 3 fields. Dates take 'field:day|week|month|quarter|
+                    year', e.g. ['product_id', 'date:month']. Omit for one total row.
+                aggregates: 'field:function', e.g. ['price_subtotal:sum',
+                    'partner_id:count_distinct']. Functions: sum, avg, min, max,
+                    count, count_distinct, bool_and, bool_or. '__count' is always
+                    included. Unknown fields are left out and named in `warnings`.
+                domain: Same format as record_search.
+                order: A groupby or aggregate spec, e.g. 'price_subtotal:sum desc'.
+                limit: Maximum groups, capped at the server's record limit (the
+                    result's `limit` says which applied).
+                offset: Groups to skip, for the next page.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                One row per group. Many2one groups come as [id, name], date
-                groups as [range start, label]; `has_more` tells you whether to
-                page on.
+                One row per group. Many2one groups as [id, name], date groups as
+                [range start, label]. `has_more` says whether to page on.
             """
             result = await self._handle_aggregate_tool(
                 model, groupby, aggregates, domain, order, limit, offset, connection

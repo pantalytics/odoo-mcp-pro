@@ -13,6 +13,7 @@ actions like creating, updating, or deleting records.
 
 from __future__ import annotations
 
+import inspect
 from typing import Any, Callable, Optional, Tuple
 
 from mcp.server import MCPServer
@@ -86,10 +87,14 @@ class OdooToolHandler(
         handler's own exceptions (``ValidationError``, ``AccessControlError``,
         ``OdooConnectionError``) still reach the model as text on mcp 2.x --
         see ``error_handling.as_tool_error``. An argument the tool does not
-        declare is refused, not dropped (``strict_args``).
+        declare is refused, not dropped (``strict_args``). The docstring is
+        sent dedented, as Python 3.13 compiles it, so the description carries
+        no indentation on any Python.
         """
 
         def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            if "description" not in kwargs and fn.__doc__:
+                kwargs["description"] = inspect.cleandoc(fn.__doc__)
             registered = self.app.tool(**kwargs)(as_tool_error(fn))
             forbid_unknown_arguments(self.app, kwargs.get("name") or fn.__name__)
             return registered

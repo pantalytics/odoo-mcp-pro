@@ -120,54 +120,34 @@ class MethodsToolsMixin:
         ) -> Union[ExecuteMethodResult, InputRequiredResult]:
             """Call a public method on an Odoo model or recordset.
 
-            This is the standard Odoo way to trigger an action that is not plain
-            create/read/update/delete: confirming a sales order, posting an
-            invoice, marking a CRM lead lost, validating a delivery, and so on.
-            It runs Odoo's own method unchanged.
+            For actions beyond create/read/update/delete: confirm a sales order,
+            post an invoice, mark a lead lost, validate a delivery. Runs Odoo's
+            own method unchanged.
 
-            Some methods return a wizard instead of completing (e.g. validating a
-            delivery that is short on stock asks whether to create a backorder).
-            For known wizards this tool finishes them with Odoo's own wizard when
-            you pass the answer in `decision`. If you call without a decision, the
-            wizard's question is put to the user as a form when your client can
-            show one (MCP 2026-07-28 input_required); otherwise the wizard's
-            fields are returned (`followup`) so you can read them and re-call
-            with `decision` filled in. Either way the flow is stateless: it
-            needs no live back-and-forth with your client.
+            Some methods return a wizard (e.g. a delivery short on stock asks
+            about a backorder). Pass the answer in `decision` and known wizards
+            are completed. Without `decision`, the question goes to the user as a
+            form when the client can show one; otherwise the wizard's fields come
+            back as `followup` so you can call again with `decision`.
 
-            For a chatter message use the `message_post` tool instead: it reports
-            who was notified and whether the mail left. Calling Odoo's
-            `message_post` method here works and keeps HTML bodies intact, but
-            tells you neither.
+            For a chatter message use the `message_post` tool: it reports who was
+            notified and whether the mail left.
 
             Args:
-                model: Odoo model name, e.g. 'sale.order', 'account.move'.
-                method: Public method to call, e.g. 'action_confirm',
-                    'action_post', 'action_set_lost'. Private methods (names
-                    starting with '_') are rejected, exactly as Odoo's API does.
-                ids: Record ids to call the method on (the recordset). Omit for
-                    a model-level (`@api.model`) method.
-                kwargs: Keyword arguments for the method, if it takes any.
-                    Arguments go here by name, e.g. {"vals": {...}} for write.
-                decision: Answer for a follow-up wizard, e.g.
-                    {"create_backorder": true} or {"journal_id": 7}. OMIT it on
-                    the first call to discover the fields via `followup`; pass it
-                    (re-calling the same method) to complete. Pass decision={} to
-                    accept all of Odoo's defaults for an all-optional wizard
-                    (e.g. register-payment: full residual, today, default
-                    journal). An omitted decision discovers; any provided
-                    decision -- even {} -- completes.
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
-                args: Not supported; always refused. Unlike Odoo's execute_kw
-                    there are no positional arguments: record ids go in `ids`,
-                    everything else in `kwargs`.
+                method: e.g. 'action_confirm', 'action_post'. Names starting with
+                    '_' are refused.
+                ids: The recordset. Omit for an `@api.model` method.
+                kwargs: Arguments by name, e.g. {"vals": {...}} for write.
+                decision: Wizard answer, e.g. {"create_backorder": true}. Omit it
+                    to discover the fields; any decision, even {}, completes. {}
+                    accepts Odoo's defaults for an all-optional wizard.
+                connection: Optional connection id from server_info_get (hosted only).
+                args: Always refused. No positional arguments: ids go in `ids`,
+                    the rest in `kwargs`.
 
             Returns:
-                The raw return value, classified as a plain value, record ids, an
-                Odoo action (wizard still needing a decision), or 'completed' when
-                a known wizard was driven to the end for you.
+                The return value, classified as a plain value, record ids, an
+                action (a wizard still needing a decision), or 'completed'.
             """
             result = await self._handle_execute_method_tool(
                 model,

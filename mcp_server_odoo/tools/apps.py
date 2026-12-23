@@ -84,29 +84,25 @@ class RegisterPaymentToolsMixin:
         ) -> Union[ExecuteMethodResult, InputRequiredResult]:
             """Register a payment on posted invoices or bills, through a form.
 
-            Runs Odoo's own register-payment wizard (`account.move.
-            action_register_payment`). Prefer this over `method_execute` for
-            payments: in a client that supports MCP Apps the user gets a form
-            with journal, amount, date and memo right in the chat and submits
-            it there; the result comes back to you as usual. Elsewhere it
-            behaves exactly like `method_execute`: call without `decision` to
-            see the wizard's fields (`followup`), or pass `decision={}` to
-            accept Odoo's defaults (full residual, today, default journal).
+            Runs Odoo's register-payment wizard (account.move
+            action_register_payment). Prefer this over `method_execute` for
+            payments: a client with MCP Apps shows the user a form (journal,
+            amount, date, memo) in the chat. Elsewhere it works like
+            `method_execute`: call without `decision` to get the fields
+            (`followup`), or pass {} for Odoo's defaults (full residual, today,
+            default journal).
 
             Args:
-                model: 'account.move' for invoices and bills.
-                ids: Ids of the posted invoices/bills to pay.
-                decision: The wizard's answer: {"journal_id": 7, "amount": 100.0,
-                    "payment_date": "2026-09-05", "communication": "..."}, any
-                    subset, or {} for Odoo's defaults. Omit to ask.
-                connection: Optional. Target a specific Odoo connection by the
-                    id from server_info_get's `connections` list. Hosted
-                    multi-tenant only.
+                model: 'account.move'.
+                ids: Posted invoices/bills to pay.
+                decision: Any subset of {"journal_id": 7, "amount": 100.0,
+                    "payment_date": "2026-09-05", "communication": "..."}, or {}.
+                    Omit to ask.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                The same shape as `method_execute`: 'completed' once the payment
-                is registered, 'action' with `followup` while the wizard still
-                needs an answer, 'declined' when the user cancelled the form.
+                Like `method_execute`: 'completed', 'action' with `followup`, or
+                'declined' when the user cancelled the form.
             """
             # When the host renders our form, the answer arrives through the
             # form's own tools/call, so the wizard must come back as the dict the
