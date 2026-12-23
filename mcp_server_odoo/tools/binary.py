@@ -59,8 +59,8 @@ class BinaryToolsMixin:
             For a partner avatar, product image, company logo or a custom binary
             field. `source` must be an http(s) URL (max 25 MB); the server fetches
             it. Never base64-encode a file and pass it through yourself. A user
-            with a local file and no URL: use file_upload, or have them share a
-            direct download link first.
+            with a local file and no URL: file_upload takes it, and so does a
+            direct download link they share.
 
             For a partner avatar use field_name='image_1920' (avatar_* fields are
             computed from it; 'avatar_1920' is redirected with a warning). To bring
