@@ -11,6 +11,12 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.2] - 2026-12-23
+
+### Changed
+- `binary_field_set` and `message_post` say what takes a local file or makes
+  an attachment, instead of telling the AI what to do first.
+
 ## [4.14.1] - 2026-12-23
 
 ### Changed
