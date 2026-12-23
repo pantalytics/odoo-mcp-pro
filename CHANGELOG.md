@@ -11,6 +11,19 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.0] - 2026-12-23
+
+### Changed
+- The tool list is about a third smaller. `tools/list` leaves out the
+  `title` pydantic puts on every argument, the `null` choice of an optional
+  argument (an optional file keeps it, as the files extension writes it), and
+  `outputSchema`. Results are unchanged: the same JSON as text, and
+  `structuredContent` where a tool had it. A client that still sends `null`
+  for an optional argument is accepted. `mcp_server_odoo.tool_list` does it,
+  also for a tool forwarded from another server (`slim_tool_json`).
+- Shorter tool descriptions, same rules. The Claude directory takes a tool
+  list of at most 250 KB.
+
 ## [4.13.5] - 2026-12-22
 
 ### Fixed

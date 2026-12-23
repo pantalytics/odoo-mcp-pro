@@ -44,40 +44,28 @@ class ImportToolsMixin:
             context: Optional[Dict[str, Any]] = None,
             connection: Optional[str] = None,
         ) -> ImportResult:
-            """Import records using Odoo's native load() method with external ID support.
+            """Import records with Odoo's load(), the same as its CSV import.
 
-            This is the recommended way to import data. It supports idempotent
-            upsert: if a record with the given external ID already exists, it will
-            be updated instead of duplicated. Running the same import twice
-            produces the same result.
-
-            Uses the same mechanism as Odoo's built-in CSV import.
+            The preferred way to import: rows with an external id are updated,
+            not duplicated, so running an import twice gives the same result.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                fields: List of field names matching the data columns.
-                    Use 'id' for the external ID column (e.g., '__import__.partner_acme').
-                    Use 'field_name/id' to reference related records by external ID
-                    (e.g., 'parent_id/id' with value '__import__.partner_parent').
-                    Use 'field_name/.id' to reference by database ID.
-                data: List of rows, where each row is a list of string values.
-                    All values must be strings. Example:
-                    [["__import__.partner_acme", "Acme Corp", "True"]]
-                context: Optional context dict. Useful flags:
-                    - tracking_disable: True — suppress mail/activity notifications
-                    - allowed_company_ids: [id] — import into that company
-                    - defer_fields_computation: True — batch computed field updates
-                    - lang: 'nl_BE' — write translatable fields in that language.
-                      If English (en_US) is not active in Odoo, Odoo also writes
-                      the value as the base text that every language without its
-                      own translation falls back to. To set one translation only,
-                      use method_execute with update_field_translations.
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                fields: Column names. 'id' is the external id column (e.g.
+                    '__import__.partner_acme'). 'parent_id/id' references a related
+                    record by external id, 'parent_id/.id' by database id.
+                data: Rows as lists of strings, e.g.
+                    [["__import__.partner_acme", "Acme Corp", "True"]].
+                context: Optional. Useful keys: tracking_disable (no mail or
+                    activity notifications), allowed_company_ids ([id]),
+                    defer_fields_computation, lang (e.g. 'nl_BE': write translatable
+                    fields in that language; if en_US is not active, Odoo also
+                    writes it as the base text other languages fall back to. To set
+                    one translation only, use method_execute with
+                    update_field_translations).
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Import result with counts of created/updated records and any errors.
+                Counts of created and updated records, and any errors.
             """
             result = await self._handle_import_records_tool(
                 model, fields, data, context, connection

@@ -122,26 +122,22 @@ class UploadBatchToolsMixin:
         ) -> CallToolResult:
             """List the files in an upload batch: name, size, type.
 
-            A batch is what the user dropped on the upload page that
-            file_upload (called without `file`) gave you: one file, many, or
-            a zip. A zip's own files are listed too, named
-            "<zip name>/<path inside>", each with `zip` and `used`. A member
-            whose path points outside the zip ("../" or an absolute path) is
-            listed under a cleaned name with `unsafe_name`; use that name. A
-            zip inside the zip has `zip_inside`: it is not opened, and goes
-            into Odoo as one file.
+            A batch is what the user dropped on the upload page from file_upload:
+            one file, many, or a zip. Files inside a zip are listed as
+            "<zip name>/<path inside>" with `zip` and `used`. A path pointing
+            outside the zip gets a cleaned name and `unsafe_name`; use that name.
+            A zip inside the zip (`zip_inside`) is not opened and goes in as one
+            file.
 
-            Then put each file where it belongs, one call per file:
-            file_upload(model, record_id, batch_file={"batch": batch,
-            "name": name}) for an attachment, or binary_field_set(...,
-            batch_file=...) for an image or binary field (e.g. a product's
-            image_1920, matched by its file name). A file used once is gone
+            Then one call per file: file_upload(model, record_id,
+            batch_file={"batch": batch, "name": name}) for an attachment, or
+            binary_field_set(..., batch_file=...) for an image or binary field
+            (e.g. product image_1920 matched by file name). A used file is gone
             from the batch. `over_limit` files are too large for one call.
 
             Args:
-                batch: The batch id (the `upload_id` file_upload gave you).
-                offset: Skip this many entries (for a long batch).
-                limit: At most this many entries (default 200, max 500).
+                batch: The `upload_id` file_upload gave you.
+                limit: Default 200, max 500.
             """
             _, _, sub = await self._get_user_context(None)  # type: ignore[attr-defined]
             store = self._batch_store()

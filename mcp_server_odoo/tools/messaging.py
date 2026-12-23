@@ -70,44 +70,28 @@ class MessagingToolsMixin:
             author_id: Optional[int] = None,
             connection: Optional[str] = None,
         ) -> PostMessageResult:
-            """Post a message in the chatter of any thread-enabled Odoo record.
+            """Post a message in the chatter of an Odoo record.
 
-            Equivalent to clicking 'Send Message' (subtype=mt_comment, default)
-            or 'Log Note' (subtype=mt_note) in the Odoo UI. Sends synchronously
-            within the same request — no waiting on the email queue cron.
+            Same as 'Send Message' (mail.mt_comment, default, emails followers)
+            or 'Log Note' (mail.mt_note, internal, hidden from portal users) in
+            the UI. Mail is sent within the request, not by the queue cron.
 
             Args:
-                model: Odoo model with chatter enabled — 'res.partner', 'crm.lead',
-                    'sale.order', 'account.move', 'helpdesk.ticket', etc.
-                record_id: ID of the record to post on.
-                body: HTML body of the message. Pass real markup ('<p>Hi</p>'), not
-                    escaped markup ('&lt;p&gt;Hi&lt;/p&gt;'): the body is sent with
-                    body_is_html=True, so an escaped body reaches the recipient as
-                    literal tags. A fully escaped body is unescaped for you and
-                    `body_repaired` comes back true.
-                subject: Optional subject line. Defaults to the record's display_name
-                    when omitted on a non-note message.
-                partner_ids: Explicit recipients (res.partner ids). Notifies them on
-                    top of subscribed followers. NB: setting this on a note (mt_note)
-                    still creates mail.notification + mail.mail for these partners.
-                attachment_ids: ir.attachment ids to link to the message. Pre-create
-                    via record_create on ir.attachment with {name, datas, res_model,
-                    res_id} — this is required because inline byte transport over
-                    XML-RPC fails.
-                subtype_xmlid: 'mail.mt_comment' (default — sends email to followers)
-                    or 'mail.mt_note' (silent internal note, hidden from portal users).
-                cc: Comma-separated extra emails to notify (Odoo v19+ only).
-                    On older Odoos this raises a clear error.
-                author_id: Optional res.partner id to post as, instead of the
-                    API user. Odoo's access rules decide whether that is allowed.
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                body: Real HTML ('<p>Hi</p>'), not escaped markup. A fully escaped
+                    body is unescaped for you and `body_repaired` comes back true.
+                subject: Defaults to the record's display_name on a non-note.
+                partner_ids: Extra recipients (res.partner ids) on top of
+                    followers. Also mailed on a note.
+                attachment_ids: Existing ir.attachment ids. Create them first with
+                    record_create on ir.attachment ({name, datas, res_model, res_id}).
+                cc: Comma-separated extra emails. Odoo 19+ only; older versions
+                    give an error.
+                author_id: res.partner id to post as; Odoo's access rules decide.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Posted mail.message details including per-recipient delivery state
-                (mail.notification rows) and, if pan_outlook_pro is installed and the
-                send went via Microsoft Graph, the Outlook message-id.
+                The posted mail.message with delivery state per recipient, and the
+                Outlook message-id when sent through pan_outlook_pro.
             """
             result = await self._handle_post_message_tool(
                 model=model,

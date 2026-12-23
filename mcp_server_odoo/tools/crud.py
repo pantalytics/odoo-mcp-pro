@@ -56,17 +56,13 @@ class CrudToolsMixin:
             """Create a new record in an Odoo model.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                values: Field values for the new record. Datetimes may be ISO 8601;
-                    an offset is converted to UTC, no offset is taken as UTC.
-                lang: Optional language code such as 'de_DE'. Translatable fields
-                    are written in that language (sent as context lang).
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                values: Datetimes may be ISO 8601; an offset is converted to UTC,
+                    none means UTC.
+                lang: e.g. 'de_DE': write translatable fields in that language.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Created record details with ID, URL, and confirmation.
+                The created record's ID and URL.
             """
             result = await self._handle_create_record_tool(model, values, connection, lang)
             self._track_usage(_current_sub.get(), "record_create")
@@ -89,24 +85,17 @@ class CrudToolsMixin:
             connection: Optional[str] = None,
         ) -> UpdateResult:
             """Update an existing record. To change part of an html field (an
-            article body, a description), use html_field_patch instead.
+            article body, a description), use html_field_patch.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                record_id: The record ID to update
-                values: Field values to update. Datetimes may be ISO 8601;
-                    an offset is converted to UTC, no offset is taken as UTC.
-                    For a properties field give only the keys to change, as
-                    {"key": value}; the other properties are kept.
-                lang: Optional language code such as 'de_DE'. Translatable fields
-                    are written in that language (sent as context lang).
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                values: Datetimes may be ISO 8601; an offset is converted to UTC,
+                    none means UTC. For a properties field give only the keys to
+                    change, as {"key": value}; other properties are kept.
+                lang: e.g. 'de_DE': write translatable fields in that language.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Updated record details, and `changes`: each written field whose
-                value moved, old and new.
+                The record, and `changes`: each field whose value moved, old and new.
             """
             result = await self._handle_update_record_tool(
                 model, record_id, values, connection, lang
@@ -131,14 +120,10 @@ class CrudToolsMixin:
             """Delete a record.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                record_id: The record ID to delete
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Deletion confirmation with the deleted record's name and ID.
+                The deleted record's name and ID.
             """
             result = await self._handle_delete_record_tool(model, record_id, connection)
             self._track_usage(_current_sub.get(), "record_delete")

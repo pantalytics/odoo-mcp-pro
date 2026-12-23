@@ -63,24 +63,19 @@ class BulkToolsMixin:
             lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> BulkCreateResult:
-            """Create multiple records in a single operation (max 1000).
+            """Create many records in one call (max 1000).
 
-            Much faster than calling record_create repeatedly. Use this when
-            importing data, creating batches of records, or any scenario with
-            more than a few records.
+            Much faster than repeated record_create; use it for more than a few
+            records.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                vals_list: List of dicts, each containing field values for one record.
-                    Example: [{"name": "Alice"}, {"name": "Bob"}]
-                lang: Optional language code such as 'de_DE'. Translatable fields
-                    are written in that language (sent as context lang).
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                vals_list: One dict of field values per record, e.g.
+                    [{"name": "Alice"}, {"name": "Bob"}].
+                lang: e.g. 'de_DE': write translatable fields in that language.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                List of created record IDs with count and confirmation.
+                Created ids and count.
             """
             result = await self._handle_create_records_tool(model, vals_list, connection, lang)
             self._track_usage(_current_sub.get(), "records_create")
@@ -102,26 +97,19 @@ class BulkToolsMixin:
             lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> BulkUpdateResult:
-            """Update multiple records with the same values in a single operation (max 1000).
+            """Write the same values to many records at once (max 1000).
 
-            Use this for mass updates like tagging contacts, changing statuses,
-            or applying the same change to many records at once.
+            For mass updates: tagging contacts, changing statuses.
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                record_ids: List of record IDs to update
-                values: Field values to apply to all specified records. For a
-                    properties field give only the keys to change, as
-                    {"key": value}; each record keeps its other properties.
-                lang: Optional language code such as 'de_DE'. Translatable fields
-                    are written in that language (sent as context lang).
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                values: For a properties field give only the keys to change, as
+                    {"key": value}; other properties are kept.
+                lang: e.g. 'de_DE': write translatable fields in that language.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                Updated record IDs with count, and `changes`: each written field
-                whose value moved, per record, old and new.
+                Updated ids and count, and `changes`: per record, each field whose
+                value moved, old and new.
             """
             result = await self._handle_update_records_tool(
                 model, record_ids, values, connection, lang
@@ -143,17 +131,13 @@ class BulkToolsMixin:
             record_ids: List[int],
             connection: Optional[str] = None,
         ) -> BulkDeleteResult:
-            """Delete multiple records in a single operation (max 1000).
+            """Delete many records in one call (max 1000).
 
             Args:
-                model: The Odoo model name (e.g., 'res.partner')
-                record_ids: List of record IDs to delete
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                List of deleted record IDs with count and confirmation.
+                Deleted ids and count.
             """
             result = await self._handle_delete_records_tool(model, record_ids, connection)
             self._track_usage(_current_sub.get(), "records_delete")

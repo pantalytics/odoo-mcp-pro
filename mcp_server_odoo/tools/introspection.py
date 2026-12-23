@@ -36,16 +36,11 @@ class IntrospectionToolsMixin:
             ),
         )
         async def model_list(connection: Optional[str] = None) -> ModelsResult:
-            """List all models enabled for MCP access with their allowed operations.
+            """List the models enabled for MCP access and the operations allowed on
+            each (read, write, create, unlink).
 
             Args:
-                connection: Optional. Target a specific Odoo connection by the id
-                    from server_info_get's `connections` list. Hosted multi-tenant
-                    only; ignored when self-hosting a single connection.
-
-            Returns:
-                List of models with their technical names, display names,
-                and allowed operations (read, write, create, unlink).
+                connection: Optional connection id from server_info_get (hosted only).
             """
             result = await self._handle_list_models_tool(connection)
             self._track_usage(_current_sub.get(), "model_list")
@@ -61,14 +56,8 @@ class IntrospectionToolsMixin:
             ),
         )
         async def resource_template_list() -> ResourceTemplatesResult:
-            """List available resource URI templates.
-
-            Since MCP resources with parameters are registered as templates,
-            they don't appear in the standard resource list. This tool provides
-            information about available resource patterns you can use.
-
-            Returns:
-                Resource template definitions with examples and enabled models.
+            """List the resource URI templates (resources with parameters, which the
+            standard resource list does not show), with examples and enabled models.
             """
             result = await self._handle_list_resource_templates_tool()
             self._track_usage(_current_sub.get(), "resource_template_list")

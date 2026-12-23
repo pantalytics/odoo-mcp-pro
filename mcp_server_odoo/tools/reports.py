@@ -62,25 +62,20 @@ class ReportToolsMixin:
             record_id: Optional[int] = None,
             connection: Optional[str] = None,
         ) -> ReportListResult:
-            """List what Odoo's Print menu (gear icon) offers for a model or a record.
+            """List what Odoo's Print menu offers for a model or a record.
 
-            Use this before report_get, to learn which reports exist: e.g. a
-            sale.order offers "Quotation / Order", an account.move "Invoices",
-            a stock.picking "Delivery Slip". The names and the set are the ones
-            the user sees in Odoo, filtered by their access rights.
+            Use before report_get: e.g. sale.order offers "Quotation / Order",
+            account.move "Invoices", stock.picking "Delivery Slip", as the user
+            sees them in Odoo, filtered by their access rights.
 
             Args:
-                model: Odoo model, e.g. 'sale.order', 'account.move'.
-                record_id: Optional. The record the menu is for: gives the
-                    menu of its form view, without reports that do not apply
-                    to it (Odoo 18+).
-                connection: Optional. Target a specific Odoo connection by the
-                    id from server_info_get's `connections` list. Hosted
-                    multi-tenant only; ignored when self-hosting.
+                record_id: Optional. Gives that record's menu, without reports that
+                    do not apply to it (Odoo 18+).
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                The menu: per entry a report_id, its name, and whether it
-                prints (an entry with printable=false opens a form in Odoo).
+                Per entry a report_id, its name, and `printable` (false: it opens a
+                form in Odoo).
             """
             result = await self._handle_report_list_tool(model, record_id, connection)
             self._track_usage(_current_sub.get(), "report_list")  # type: ignore[attr-defined]
@@ -104,26 +99,19 @@ class ReportToolsMixin:
         ) -> CallToolResult:
             """Print a record the way Odoo's Print menu does, and give the user the PDF.
 
-            Use this for a quotation, an invoice, a delivery slip or any other
-            report, also when it was never printed before. Get `report_id`
-            from report_list first. The PDF goes to the user's client as a
-            download; its bytes do not pass through you. Nothing is sent and
-            nothing is posted on the record: the quotation stays a quotation,
-            not "sent". Some reports keep their PDF on the record when printed
-            (Odoo's own setting); the answer says so when this one does.
+            For a quotation, invoice, delivery slip or any report, also one never
+            printed before. Get `report_id` from report_list. The PDF goes to the
+            user's client as a download; its bytes do not pass through you.
+            Nothing is sent or posted: a quotation stays a quotation, not "sent".
+            Some reports keep the PDF on the record (Odoo's setting); the answer
+            says so.
 
             Args:
-                model: Odoo model, e.g. 'sale.order'.
-                record_id: The record to print.
-                report_id: An entry from report_list for this model.
-                connection: Optional. Target a specific Odoo connection by the
-                    id from server_info_get's `connections` list. Hosted
-                    multi-tenant only; ignored when self-hosting.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                The file's name, type and size, and how it was delivered: as a
-                download in the chat, as a link that works for an hour, or as
-                its address in Odoo.
+                Name, type, size, and how it was delivered: a download in the chat,
+                a link valid for an hour, or its address in Odoo.
             """
             result = await self._handle_report_get_tool(
                 model, record_id, report_id, connection, ctx

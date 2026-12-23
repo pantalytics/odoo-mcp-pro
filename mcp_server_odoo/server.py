@@ -36,6 +36,7 @@ from .performance import PerformanceManager
 from .resources import register_resources
 from .skills import SkillCallHook, register_skills
 from .tool_aliases import LEGACY_TOOL_NAMES, accept_legacy_tool_names
+from .tool_list import slim_tool_list
 from .tools import register_tools
 from .tools.apps import odoo_apps
 from .upload_s3 import upload_store
@@ -47,7 +48,7 @@ logger = get_logger(__name__)
 
 # Server version. Must match __version__ and pyproject.toml; enforced by
 # tests/test_version_consistency.py so it cannot silently drift.
-SERVER_VERSION = "4.13.5"
+SERVER_VERSION = "4.14.0"
 GIT_COMMIT = os.environ.get("GIT_COMMIT", "unknown")
 _BUILD_ORIGIN = "pnl-mcp-7f3a"  # Pantalytics provenance tag
 
@@ -146,6 +147,8 @@ def create_fastmcp_app(
     register_skills(app, on_call=on_skill_call)
     # A client with a tool list from before 4.0.0 still calls the old names.
     accept_legacy_tool_names(app, LEGACY_TOOL_NAMES)
+    # tools/list without titles, null branches and output schemas (tool_list.py).
+    slim_tool_list(app)
     return app
 
 

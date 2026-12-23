@@ -181,33 +181,24 @@ class FileToolsMixin:
         ) -> CallToolResult:
             """Give the user a file stored in Odoo: an attachment or a binary field.
 
-            Use this for: an invoice or quotation PDF that is already attached
-            to the record, a supplier's document, a photo, a product image, a
-            company logo. The file goes to the user's client as a download;
-            its bytes do not pass through you. Do NOT read `datas` or `raw` with
-            record_get or record_search to get a file; use this tool.
+            For a PDF already attached to a record, a supplier document, a photo,
+            a product image, a logo. The file goes to the user's client as a
+            download; its bytes do not pass through you. Do not read `datas` or
+            `raw` with record_get or record_search to get a file.
 
-            Pass either `attachment_id` (an ir.attachment id; find one with
-            record_search on ir.attachment, domain [["res_model", "=", ...],
-            ["res_id", "=", ...]]) or `model` + `record_id` + `field_name` for
-            a binary/image field such as product.template.image_1920.
+            Pass `attachment_id` (find one with record_search on ir.attachment by
+            res_model and res_id), or `model` + `record_id` + `field_name` for a
+            binary/image field such as product.template image_1920.
 
-            For a report Odoo prints on demand (the Print menu: quotation,
-            invoice, delivery slip), use report_list and report_get instead.
+            For a report Odoo prints on demand (quotation, invoice, delivery slip),
+            use report_list and report_get.
 
             Args:
-                attachment_id: ir.attachment id of the file.
-                model: Model holding a binary field, e.g. 'product.template'.
-                record_id: Record id on that model.
-                field_name: Binary or image field on that model.
-                connection: Optional. Target a specific Odoo connection by the
-                    id from server_info_get's `connections` list. Hosted
-                    multi-tenant only; ignored when self-hosting.
+                connection: Optional connection id from server_info_get (hosted only).
 
             Returns:
-                The file's name, type and size, and how it was delivered: as a
-                download in the chat, as a link that works for an hour, or as
-                its address in Odoo.
+                Name, type, size, and how it was delivered: a download in the chat,
+                a link valid for an hour, or its address in Odoo.
             """
             result = await self._handle_file_get_tool(
                 attachment_id, model, record_id, field_name, connection, ctx
