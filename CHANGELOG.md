@@ -11,6 +11,14 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.1] - 2026-12-23
+
+### Changed
+- No tool text or server instruction tells the AI to call a tool first any
+  more. `skill_find`, `skill_get` and `report_list` say when they are useful,
+  and the instructions say what `record_search` with all fields shows instead
+  of ordering it before every create.
+
 ## [4.14.0] - 2026-12-23
 
 ### Changed

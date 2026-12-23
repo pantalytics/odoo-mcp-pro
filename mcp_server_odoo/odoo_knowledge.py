@@ -80,7 +80,7 @@ Ask yourself: what is the user trying to do?
 ## Common Patterns
 
 ### Creating records
-- Always check which fields are required: `record_search` with `fields=["__all__"]` on a small set first.
+- To see which fields a model requires, `record_search` with `fields=["__all__"]` on a small set shows them.
 - Use `record_import` for bulk data with external IDs (idempotent).
 - Use `record_create`/`records_create` for one-off creates.
 

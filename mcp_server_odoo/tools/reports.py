@@ -64,7 +64,7 @@ class ReportToolsMixin:
         ) -> ReportListResult:
             """List what Odoo's Print menu offers for a model or a record.
 
-            Use before report_get: e.g. sale.order offers "Quotation / Order",
+            Its names are what report_get prints: e.g. sale.order offers "Quotation / Order",
             account.move "Invoices", stock.picking "Delivery Slip", as the user
             sees them in Odoo, filtered by their access rights.
 
