@@ -54,7 +54,7 @@ DomainArg = Annotated[
                 '[["is_company", "=", true], ["name", "ilike", "acme"]]. '
                 "Any Odoo operator works, and '|', '&' and '!' go in the list "
                 'as strings: ["|", ["state", "=", "sale"], ["state", "=", "done"]]. '
-                "Omit for all records."
+                "Without it, all records."
             ),
         }
     ),
@@ -68,7 +68,7 @@ FieldsArg = Annotated[
             "items": {"type": "string"},
             "description": (
                 'Field names, e.g. ["name", "email"]. ["__all__"] returns every '
-                "field. Omit for a smart selection of common fields."
+                "field. Without it, a smart selection of common fields."
             ),
         }
     ),

@@ -11,6 +11,12 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.5] - 2026-12-24
+
+### Changed
+
+- The server instructions and tool texts state facts instead of telling the AI what to do.
+
 ## [4.14.4] - 2026-12-24
 
 ### Changed

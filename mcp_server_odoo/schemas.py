@@ -281,7 +281,7 @@ class PostMessageResult(BaseModel):
     )
     outlook_pro_message_id: Optional[str] = Field(
         default=None,
-        description="x_microsoft_message_id when pan_outlook_pro is installed and the send went via Graph",
+        description="The Outlook message-id (x_microsoft_message_id) when Odoo recorded one",
     )
     record_url: str = Field(description="Direct URL to the record in Odoo")
     degraded_details: List[str] = Field(

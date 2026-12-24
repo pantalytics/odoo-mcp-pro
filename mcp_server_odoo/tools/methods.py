@@ -125,7 +125,7 @@ class MethodsToolsMixin:
             own method unchanged.
 
             Some methods return a wizard (e.g. a delivery short on stock asks
-            about a backorder). Pass the answer in `decision` and known wizards
+            about a backorder). With the answer in `decision`, known wizards
             are completed. Without `decision`, the question goes to the user as a
             form when the client can show one; otherwise the wizard's fields come
             back as `followup`, to answer in `decision` on the next call.
@@ -136,10 +136,10 @@ class MethodsToolsMixin:
             Args:
                 method: e.g. 'action_confirm', 'action_post'. Names starting with
                     '_' are refused.
-                ids: The recordset. Omit for an `@api.model` method.
+                ids: The recordset. Empty for an `@api.model` method.
                 kwargs: Arguments by name, e.g. {"vals": {...}} for write.
-                decision: Wizard answer, e.g. {"create_backorder": true}. Omit it
-                    to discover the fields; any decision, even {}, completes. {}
+                decision: Wizard answer, e.g. {"create_backorder": true}. Without
+                    it the fields come back; any decision, even {}, completes. {}
                     accepts Odoo's defaults for an all-optional wizard.
                 connection: Optional id of the Odoo connection to act on (hosted only).
                 args: Always refused. No positional arguments: ids go in `ids`,

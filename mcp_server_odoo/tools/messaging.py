@@ -78,7 +78,7 @@ class MessagingToolsMixin:
 
             Args:
                 body: Real HTML ('<p>Hi</p>'), not escaped markup. A fully escaped
-                    body is unescaped for you and `body_repaired` comes back true.
+                    body is unescaped and `body_repaired` comes back true.
                 subject: Defaults to the record's display_name on a non-note.
                 partner_ids: Extra recipients (res.partner ids) on top of
                     followers. Also mailed on a note.
@@ -91,7 +91,7 @@ class MessagingToolsMixin:
 
             Returns:
                 The posted mail.message with delivery state per recipient, and the
-                Outlook message-id when sent through pan_outlook_pro.
+                Outlook message-id when Odoo recorded one.
             """
             result = await self._handle_post_message_tool(
                 model=model,

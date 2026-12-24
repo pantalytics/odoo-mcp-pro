@@ -101,7 +101,7 @@ class ReportToolsMixin:
 
             For a quotation, invoice, delivery slip or any report, also one never
             printed before. `report_id` is an entry of the record's Print menu. The PDF goes to the
-            user's client as a download; its bytes do not pass through you.
+            user's client as a download; its bytes do not pass through the model.
             Nothing is sent or posted: a quotation stays a quotation, not "sent".
             Some reports keep the PDF on the record (Odoo's setting); the answer
             says so.

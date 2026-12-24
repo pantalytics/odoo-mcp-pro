@@ -46,8 +46,8 @@ class ImportToolsMixin:
         ) -> ImportResult:
             """Import records with Odoo's load(), the same as its CSV import.
 
-            The preferred way to import: rows with an external id are updated,
-            not duplicated, so running an import twice gives the same result.
+            Rows with an external id are updated, not duplicated, so running
+            an import twice gives the same result.
 
             Args:
                 fields: Column names. 'id' is the external id column (e.g.

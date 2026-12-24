@@ -113,10 +113,10 @@ class QueryToolsMixin:
         ) -> RecordResult:
             """Get one record by ID.
 
-            Without `fields` you get a smart selection of common fields, with
+            Without `fields` the answer is a smart selection of common fields, with
             field statistics in the metadata. ["__all__"] returns every field (can
             be very large). A name the model does not have is left out and named
-            in `warnings`. To see a model's fields, read the resource
+            in `warnings`. A model's fields are listed in the resource
             odoo://<model>/fields.
 
             Args:

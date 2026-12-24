@@ -114,12 +114,12 @@ class AggregateToolsMixin:
             """Group records and compute totals in Odoo (read_group).
 
             For reports instead of paging through records: revenue per product
-            per month, quantity per location, invoices per customer. You get one
+            per month, quantity per location, invoices per customer. The answer has one
             row per group.
 
             Args:
                 groupby: Up to 3 fields. Dates take 'field:day|week|month|quarter|
-                    year', e.g. ['product_id', 'date:month']. Omit for one total row.
+                    year', e.g. ['product_id', 'date:month']. Empty gives one total row.
                 aggregates: 'field:function', e.g. ['price_subtotal:sum',
                     'partner_id:count_distinct']. Functions: sum, avg, min, max,
                     count, count_distinct, bool_and, bool_or. '__count' is always

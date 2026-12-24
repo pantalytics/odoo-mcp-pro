@@ -147,7 +147,7 @@ class UploadToolsMixin:
         """Register the file upload tool."""
 
         @self.tool(  # type: ignore[attr-defined]
-            title="Attach File (upload a file the user gave you)",
+            title="Attach File (upload a file from the chat)",
             annotations=ToolAnnotations(
                 read_only_hint=False,
                 destructive_hint=True,  # with field_name it overwrites the field
@@ -166,13 +166,13 @@ class UploadToolsMixin:
             connection: Optional[str] = None,
             ctx: Optional[Context] = None,  # injected by the SDK, never by the model
         ) -> Union[CallToolResult, InputRequiredResult]:
-            """Put a file the user gave you into Odoo: as an attachment on a record,
+            """Put a file from the chat into Odoo: as an attachment on a record,
             or into a binary/image field.
 
             For a PDF, receipt, photo or spreadsheet from the chat that belongs on
-            a record. Pass the file object your client gives you; its bytes go to
-            the server directly. Never base64-encode, paste or retype a file's
-            content.
+            a record. It takes the client's file object, whose bytes go to the
+            server directly; a base64, pasted or retyped copy of the content is
+            not accepted.
 
             Without `field_name` the file becomes an attachment (shown in the
             chatter). With `field_name` it replaces that Binary/Image field
@@ -188,16 +188,17 @@ class UploadToolsMixin:
             Unset, a file object means direct, no file means the page. The other
             way can fit better (e.g. many files or a zip).
 
-            A file on disk (a client with a shell) can be described instead: {"id": "f1",
-            "name": "bon.pdf", "mimeType": "application/pdf", "size": <bytes>},
-            plus {"digest": {"algorithm": "sha-256", "value": <base64url, no
-            padding>}} when known. The result has an upload link, `upload_id`
-            and a curl command that PUTs the file; a second call with the same
-            arguments and `upload_id` then attaches it.
+            On a client with a shell, `file` can describe a file on disk instead:
+            {"id": "f1", "name": "bon.pdf", "mimeType": "application/pdf",
+            "size": <bytes>}, plus {"digest": {"algorithm": "sha-256", "value":
+            <base64url, no padding>}} when known. The result then has an upload
+            link, `upload_id` and a curl command the user can run to upload the
+            file; a second call with the same arguments and `upload_id` then
+            attaches it.
 
             Args:
-                file: The client's file object, or your description of a file on
-                    disk. Omit for an upload page.
+                file: The client's file object, or a description of a file on
+                    disk. Without it the answer is an upload page.
                 field_name: A Binary or Image field to write instead of attaching.
                 upload_id: Only on the call after an upload link.
                 batch_file: {"batch": <batch id>, "name": <the file's name in
