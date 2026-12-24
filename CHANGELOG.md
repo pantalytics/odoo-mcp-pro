@@ -11,6 +11,11 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.4] - 2026-12-24
+
+### Changed
+- Tool descriptions say what a tool does without naming other tools.
+
 ## [4.14.3] - 2026-12-24
 
 ### Changed

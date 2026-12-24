@@ -85,12 +85,10 @@ class RegisterPaymentToolsMixin:
             """Register a payment on posted invoices or bills, through a form.
 
             Runs Odoo's register-payment wizard (account.move
-            action_register_payment). Prefer this over `method_execute` for
-            payments: a client with MCP Apps shows the user a form (journal,
-            amount, date, memo) in the chat. Elsewhere it works like
-            `method_execute`: call without `decision` to get the fields
-            (`followup`), or pass {} for Odoo's defaults (full residual, today,
-            default journal).
+            action_register_payment). A client with MCP Apps shows the user a
+            form (journal, amount, date, memo) in the chat. Elsewhere, without
+            `decision` the answer lists the wizard's fields (`followup`); {}
+            takes Odoo's defaults (full residual, today, default journal).
 
             Args:
                 model: 'account.move'.
@@ -98,11 +96,11 @@ class RegisterPaymentToolsMixin:
                 decision: Any subset of {"journal_id": 7, "amount": 100.0,
                     "payment_date": "2026-09-05", "communication": "..."}, or {}.
                     Omit to ask.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
-                Like `method_execute`: 'completed', 'action' with `followup`, or
-                'declined' when the user cancelled the form.
+                'completed', 'action' with `followup`, or 'declined' when the
+                user cancelled the form.
             """
             # When the host renders our form, the answer arrives through the
             # form's own tools/call, so the wizard must come back as the dict the

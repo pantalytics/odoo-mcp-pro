@@ -12,8 +12,8 @@ You are connected to an Odoo ERP instance via MCP. Use this knowledge to make be
 
 - **res.partner**: Contacts (companies and individuals). Used everywhere. NOT the same as CRM leads.
 - **product.template**: Product catalog (shared fields). **product.product**: Variants (size, color).
-- **ir.model**: List of all models. Use `model_list` to discover available models.
-- **External IDs**: Use `record_import` with `__import__.your_id` for idempotent imports. Running twice = no duplicates.
+- **ir.model**: List of all models. `model_list` lists the available models.
+- **External IDs**: `record_import` with `__import__.your_id` imports idempotently. Running twice = no duplicates.
 
 ## App Selection Guide
 
@@ -81,19 +81,19 @@ Ask yourself: what is the user trying to do?
 
 ### Creating records
 - To see which fields a model requires, `record_search` with `fields=["__all__"]` on a small set shows them.
-- Use `record_import` for bulk data with external IDs (idempotent).
-- Use `record_create`/`records_create` for one-off creates.
+- `record_import` takes bulk data with external IDs (idempotent).
+- `record_create`/`records_create` make one-off creates.
 
 ### Searching
-- Default limit is 100 records. Use `limit` param for more (max 500).
+- Default limit is 100 records; the `limit` param goes up to 500.
 - Domain filters follow Odoo syntax: `[["field", "operator", value]]`.
 - Common operators: `=`, `!=`, `ilike` (case-insensitive contains), `in`, `>=`, `<=`.
 - Combine with `|` (OR): `["|", ["field1", "=", "a"], ["field2", "=", "b"]]`.
 
 ### Totals and reports
-- Use `record_aggregate` for sums, averages and counts per group (Odoo `read_group`), e.g. revenue per product per month. Do not page through records to add them up.
+- `record_aggregate` gives sums, averages and counts per group (Odoo `read_group`), e.g. revenue per product per month, in one answer instead of paging through records.
 - Group dates with a granularity: `"invoice_date:month"`. Sort a top-N with `order="price_subtotal:sum desc"`.
-- Use `record_export` when the user wants many rows in a spreadsheet or file, or when you must check thousands of rows one by one. It returns compact CSV (Odoo's Export feature) with paths like `"order_id/partner_id/name"`. Write the CSV to a file if the user wants a file.
+- `record_export` fits many rows wanted in a spreadsheet or file, or thousands of rows checked one by one. It returns compact CSV (Odoo's Export feature) with paths like `"order_id/partner_id/name"`.
 
 ### Relationships
 - Many2one fields return `[id, "display_name"]` or `false`.
@@ -104,9 +104,9 @@ Ask yourself: what is the user trying to do?
 - One database can hold several companies (`res.company`, listed by `server_info_get`). Most business records have a `company_id`; an empty `company_id` means shared by all.
 - Searches cover every company the user may access. Filter with `[["company_id", "=", id]]` when the user means one company, and say which company each result belongs to.
 - On create, set `company_id` when the record belongs to one company. The server then creates it in that company, so company-specific values (cost price, accounts) and defaults (taxes) belong to it too. Leave it empty for contacts and products all companies share. Without it, Odoo uses the model's default: shared for contacts and products, the user's default company for documents such as invoices and orders. The result shows the `company_id` it got.
-- `record_update` sets company-specific values (such as the cost price) in the record's own company. On a shared record they go to the user's default company; for another company use `method_execute` with `method="write"` and `kwargs={"vals": {...}, "context": {"allowed_company_ids": [id]}}`. Reading such values the same way: `method="read"` with that context.
+- `record_update` sets company-specific values (such as the cost price) in the record's own company. On a shared record they go to the user's default company; for another company it is `method_execute` with `method="write"` and `kwargs={"vals": {...}, "context": {"allowed_company_ids": [id]}}`. Reading such values the same way: `method="read"` with that context.
 - `records_create` takes one company per call. For `record_import`, pass `context={"allowed_company_ids": [id]}`.
-- For `method_execute` on records of one company, pass `kwargs={"context": {"allowed_company_ids": [id]}}` so wizards and defaults use that company.
+- `method_execute` on records of one company with `kwargs={"context": {"allowed_company_ids": [id]}}` makes wizards and defaults use that company.
 
 ### Dates and times
 - Date fields: `"2026-04-11"` (string, no time).
@@ -128,5 +128,5 @@ Ask yourself: what is the user trying to do?
 - Writing a translatable field with `lang="nl_BE"` on `record_create`, `record_update`, `records_create` or `records_update` (or `context={"lang": "nl_BE"}` elsewhere) sets that language's value.
 - If English (en_US) is not active in the database, Odoo also writes that value as the base text, and every language without its own translation shows it. This is Odoo's behaviour, the same as editing in its UI.
 - Translations of a field are read and written with `method_execute` on `get_field_translations` / `update_field_translations`.
-- To set one language and leave the others alone, call `method_execute` with `method="update_field_translations"`, `ids=[...]`, `kwargs={"field_name": "name", "translations": {"nl_BE": "..."}}`. `get_field_translations` shows the stored values.
+- One language is set, leaving the others alone, by `method_execute` with `method="update_field_translations"`, `ids=[...]`, `kwargs={"field_name": "name", "translations": {"nl_BE": "..."}}`. `get_field_translations` shows the stored values.
 """

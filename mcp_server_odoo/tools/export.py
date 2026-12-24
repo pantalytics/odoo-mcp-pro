@@ -86,11 +86,10 @@ class ExportToolsMixin:
         ) -> ExportResult:
             """Export many records as compact CSV text (Odoo's Export feature).
 
-            For long lists (thousands of order lines, journal items, quants) the
-            user wants as a file or you must check row by row: the header comes
-            once, so rows are much smaller than in record_search. For totals per
-            group use record_aggregate. Write the csv to a file when the user
-            wants a file.
+            Useful for long lists (thousands of order lines, journal items,
+            quants) wanted as a file or checked row by row: the header comes
+            once, so rows are much smaller than a record-by-record search
+            answer. It gives rows, not totals per group.
 
             Args:
                 fields: Columns, with '/' to follow a relation as in Odoo's Export
@@ -99,11 +98,11 @@ class ExportToolsMixin:
                     'id' or '.id' is the database id. External ids are not exported
                     (Odoo would create missing ones, a database write). Unknown
                     columns are left out and named in `warnings`.
-                domain: Same format as record_search.
+                domain: An Odoo domain, e.g. [['state', '=', 'sale']].
                 order: Default 'id', so pages do not overlap.
                 limit: Records per page; at most the server's record limit.
                 offset: Records to skip, for the next page.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 `csv` with a header line. Values in Odoo's export format (selection

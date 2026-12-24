@@ -82,12 +82,12 @@ class MessagingToolsMixin:
                 subject: Defaults to the record's display_name on a non-note.
                 partner_ids: Extra recipients (res.partner ids) on top of
                     followers. Also mailed on a note.
-                attachment_ids: Existing ir.attachment ids; record_create on
-                    ir.attachment makes one ({name, datas, res_model, res_id}).
+                attachment_ids: Existing ir.attachment ids (an ir.attachment
+                    record is {name, datas, res_model, res_id}).
                 cc: Comma-separated extra emails. Odoo 19+ only; older versions
                     give an error.
                 author_id: res.partner id to post as; Odoo's access rules decide.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 The posted mail.message with delivery state per recipient, and the

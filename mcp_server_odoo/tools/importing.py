@@ -59,10 +59,9 @@ class ImportToolsMixin:
                     activity notifications), allowed_company_ids ([id]),
                     defer_fields_computation, lang (e.g. 'nl_BE': write translatable
                     fields in that language; if en_US is not active, Odoo also
-                    writes it as the base text other languages fall back to. To set
-                    one translation only, use method_execute with
-                    update_field_translations).
-                connection: Optional connection id from server_info_get (hosted only).
+                    writes it as the base text other languages fall back to. Odoo's
+                    update_field_translations method sets one translation only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Counts of created and updated records, and any errors.

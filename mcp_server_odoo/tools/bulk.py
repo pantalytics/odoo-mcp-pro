@@ -65,14 +65,13 @@ class BulkToolsMixin:
         ) -> BulkCreateResult:
             """Create many records in one call (max 1000).
 
-            Much faster than repeated record_create; use it for more than a few
-            records.
+            Much faster than creating the records one at a time.
 
             Args:
                 vals_list: One dict of field values per record, e.g.
                     [{"name": "Alice"}, {"name": "Bob"}].
                 lang: e.g. 'de_DE': write translatable fields in that language.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Created ids and count.
@@ -105,7 +104,7 @@ class BulkToolsMixin:
                 values: For a properties field give only the keys to change, as
                     {"key": value}; other properties are kept.
                 lang: e.g. 'de_DE': write translatable fields in that language.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Updated ids and count, and `changes`: per record, each field whose
@@ -134,7 +133,7 @@ class BulkToolsMixin:
             """Delete many records in one call (max 1000).
 
             Args:
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Deleted ids and count.
