@@ -183,18 +183,18 @@ class FileToolsMixin:
 
             For a PDF already attached to a record, a supplier document, a photo,
             a product image, a logo. The file goes to the user's client as a
-            download; its bytes do not pass through you. Do not read `datas` or
-            `raw` with record_get or record_search to get a file.
+            download; its bytes do not pass through the model, which reading
+            `datas` or `raw` as a field would do.
 
-            Pass `attachment_id` (find one with record_search on ir.attachment by
-            res_model and res_id), or `model` + `record_id` + `field_name` for a
+            Takes `attachment_id` (a search on ir.attachment by res_model and
+            res_id finds one), or `model` + `record_id` + `field_name` for a
             binary/image field such as product.template image_1920.
 
-            For a report Odoo prints on demand (quotation, invoice, delivery slip),
-            use report_list and report_get.
+            A report Odoo prints on demand (quotation, invoice, delivery slip)
+            is not stored, so it is not here; Odoo's Print menu makes it.
 
             Args:
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Name, type, size, and how it was delivered: a download in the chat,

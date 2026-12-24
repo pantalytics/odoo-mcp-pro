@@ -78,12 +78,12 @@ class HtmlPatchToolsMixin:
               of the same or higher level, by `html`. The heading stays. Refused
               when no heading or several match.
 
-            A concurrent edit is reported, not prevented. To rewrite the whole
-            field, use record_update.
+            A concurrent edit is reported, not prevented. It changes part of the
+            field; a full rewrite of the field is an ordinary record update.
 
             Args:
                 field: An html field, e.g. 'body' or 'description'.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 What changed, the field's new length and the record URL.

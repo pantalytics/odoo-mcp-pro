@@ -124,12 +124,12 @@ class AggregateToolsMixin:
                     'partner_id:count_distinct']. Functions: sum, avg, min, max,
                     count, count_distinct, bool_and, bool_or. '__count' is always
                     included. Unknown fields are left out and named in `warnings`.
-                domain: Same format as record_search.
+                domain: An Odoo domain, e.g. [['state', '=', 'sale']].
                 order: A groupby or aggregate spec, e.g. 'price_subtotal:sum desc'.
                 limit: Maximum groups, capped at the server's record limit (the
                     result's `limit` says which applied).
                 offset: Groups to skip, for the next page.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 One row per group. Many2one groups as [id, name], date groups as

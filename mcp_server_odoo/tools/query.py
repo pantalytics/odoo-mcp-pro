@@ -84,7 +84,7 @@ class QueryToolsMixin:
                 fields: ["__all__"] may cause serialization errors. Unknown names
                     are left out and named in `warnings`.
                 order: e.g. 'name asc'.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Records, total count and paging info. A large answer is cut short:
@@ -120,7 +120,7 @@ class QueryToolsMixin:
             odoo://<model>/fields.
 
             Args:
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
             """
             result = await self._handle_get_record_tool(model, record_id, fields, connection)
             self._track_usage(_current_sub.get(), "record_get")

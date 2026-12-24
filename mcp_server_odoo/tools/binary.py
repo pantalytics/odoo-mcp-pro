@@ -58,11 +58,11 @@ class BinaryToolsMixin:
 
             For a partner avatar, product image, company logo or a custom binary
             field. `source` must be an http(s) URL (max 25 MB); the server fetches
-            it. Never base64-encode a file and pass it through yourself. A user
-            with a local file and no URL: file_upload takes it, and so does a
-            direct download link they share.
+            it. A base64 string in place of a URL is not accepted. A local
+            file without a URL goes in through this server's upload page, or
+            through a direct download link to it.
 
-            For a partner avatar use field_name='image_1920' (avatar_* fields are
+            A partner avatar is field_name='image_1920' (avatar_* fields are
             computed from it; 'avatar_1920' is redirected with a warning). To bring
             in many documents, the Documents app (`documents.document`) is often
             better: the user drops files there in Odoo.
@@ -70,9 +70,9 @@ class BinaryToolsMixin:
             Args:
                 source: http(s) URL the server fetches.
                 batch_file: Instead of `source`: {"batch": <batch id>, "name":
-                    <name from file_batch_list>}, e.g. product images matched by
-                    file name.
-                connection: Optional connection id from server_info_get (hosted only).
+                    <the file's name in that batch>}, e.g. product images
+                    matched by file name.
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 Field written, size, SHA-256 and record URL.

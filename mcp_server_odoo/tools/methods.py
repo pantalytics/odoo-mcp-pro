@@ -128,10 +128,10 @@ class MethodsToolsMixin:
             about a backorder). Pass the answer in `decision` and known wizards
             are completed. Without `decision`, the question goes to the user as a
             form when the client can show one; otherwise the wizard's fields come
-            back as `followup` so you can call again with `decision`.
+            back as `followup`, to answer in `decision` on the next call.
 
-            For a chatter message use the `message_post` tool: it reports who was
-            notified and whether the mail left.
+            A chatter message posted this way does not report who was notified
+            or whether the mail left.
 
             Args:
                 method: e.g. 'action_confirm', 'action_post'. Names starting with
@@ -141,7 +141,7 @@ class MethodsToolsMixin:
                 decision: Wizard answer, e.g. {"create_backorder": true}. Omit it
                     to discover the fields; any decision, even {}, completes. {}
                     accepts Odoo's defaults for an all-optional wizard.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
                 args: Always refused. No positional arguments: ids go in `ids`,
                     the rest in `kwargs`.
 

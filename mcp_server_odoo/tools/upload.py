@@ -178,20 +178,20 @@ class UploadToolsMixin:
             chatter). With `field_name` it replaces that Binary/Image field
             (e.g. product.template image_1920).
 
-            No file object from your client (most chats): call without `file`.
-            You get a link to an upload page; give it to the user, and when they
-            say it is done, call again with the same arguments and `upload_id`.
-            On a server with an upload bucket that page takes many files or a
-            zip: list them with file_batch_list and pass each as `batch_file`.
+            Without `file` (most chats have no file object), the answer is a
+            link to an upload page for the user; once they are done, the same
+            arguments plus `upload_id` attach the file. On a server with an
+            upload bucket that page takes many files or a zip, and each file of
+            the batch goes in as `batch_file`.
 
             `via`: "direct" takes the file passed here, "page" gives the link.
             Unset, a file object means direct, no file means the page. The other
             way can fit better (e.g. many files or a zip).
 
-            A file on disk (you have a shell): describe it yourself, {"id": "f1",
+            A file on disk (a client with a shell) can be described instead: {"id": "f1",
             "name": "bon.pdf", "mimeType": "application/pdf", "size": <bytes>},
             plus {"digest": {"algorithm": "sha-256", "value": <base64url, no
-            padding>}} if you can. The result has an upload link, `upload_id`
+            padding>}} when known. The result has an upload link, `upload_id`
             and a curl command that PUTs the file; a second call with the same
             arguments and `upload_id` then attaches it.
 
@@ -200,9 +200,9 @@ class UploadToolsMixin:
                     disk. Omit for an upload page.
                 field_name: A Binary or Image field to write instead of attaching.
                 upload_id: Only on the call after an upload link.
-                batch_file: {"batch": <batch id>, "name": <name from
-                    file_batch_list>}, in place of `file`.
-                connection: Optional connection id from server_info_get (hosted only).
+                batch_file: {"batch": <batch id>, "name": <the file's name in
+                    that batch>}, in place of `file`.
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 The attachment id (or field written), file name, size, SHA-256 and

@@ -59,7 +59,7 @@ class CrudToolsMixin:
                 values: Datetimes may be ISO 8601; an offset is converted to UTC,
                     none means UTC.
                 lang: e.g. 'de_DE': write translatable fields in that language.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 The created record's ID and URL.
@@ -84,15 +84,15 @@ class CrudToolsMixin:
             lang: Optional[str] = None,
             connection: Optional[str] = None,
         ) -> UpdateResult:
-            """Update an existing record. To change part of an html field (an
-            article body, a description), use html_field_patch.
+            """Update an existing record. An html field (an article body, a
+            description) given here is replaced as a whole.
 
             Args:
                 values: Datetimes may be ISO 8601; an offset is converted to UTC,
                     none means UTC. For a properties field give only the keys to
                     change, as {"key": value}; other properties are kept.
                 lang: e.g. 'de_DE': write translatable fields in that language.
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 The record, and `changes`: each field whose value moved, old and new.
@@ -120,7 +120,7 @@ class CrudToolsMixin:
             """Delete a record.
 
             Args:
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
                 The deleted record's name and ID.

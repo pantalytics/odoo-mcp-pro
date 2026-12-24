@@ -40,7 +40,7 @@ class IntrospectionToolsMixin:
             each (read, write, create, unlink).
 
             Args:
-                connection: Optional connection id from server_info_get (hosted only).
+                connection: Optional id of the Odoo connection to act on (hosted only).
             """
             result = await self._handle_list_models_tool(connection)
             self._track_usage(_current_sub.get(), "model_list")
