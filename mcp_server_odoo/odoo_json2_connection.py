@@ -19,6 +19,7 @@ from curl_cffi import requests as cffi_requests
 from curl_cffi.requests.errors import RequestsError
 
 from .config import OdooConfig
+from .dial_guard import DialRefused, curl_options
 from .error_sanitizer import ErrorSanitizer
 from .exceptions import (  # noqa: F401
     BLOCKED,
@@ -149,8 +150,9 @@ class OdooJSON2Connection(Json2OrmMixin):
                 if client is not self._client:
                     # disconnect() ran while this call waited for the lock.
                     raise OdooConnectionError("Connection was closed. Try again.")
+                client.curl_options = curl_options(url)
                 response = client.post(url, json=body)
-        except RequestsError as e:
+        except (RequestsError, DialRefused) as e:
             msg = str(e).lower()
             if "timeout" in msg or "timed out" in msg:
                 raise OdooTimeoutError(
@@ -302,8 +304,9 @@ class OdooJSON2Connection(Json2OrmMixin):
             if not client:
                 raise OdooConnectionError("Connection was closed. Try again.")
             with self._client_lock:
+                client.curl_options = curl_options(self._base_url)
                 response = client.get(f"{self._base_url}/web/version")
-        except RequestsError as e:
+        except (RequestsError, DialRefused) as e:
             raise OdooConnectionError(f"Failed to fetch server version: {e}") from e
 
         if response.status_code != 200:

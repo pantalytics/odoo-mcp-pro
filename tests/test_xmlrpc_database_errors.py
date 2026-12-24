@@ -44,7 +44,7 @@ def test_wrong_database_with_login_and_password_is_one_sentence():
     assert str(exc.value) == "Odoo has no database named 'nope' at this address."
 
 
-@patch("urllib.request.urlopen")
+@patch("mcp_server_odoo.odoo_connection.auth.open_url")
 def test_wrong_database_with_login_and_api_key_is_one_sentence(urlopen):
     urlopen.side_effect = urllib.error.HTTPError(None, 404, "Not Found", {}, None)
     conn = _connection(username="admin", api_key="k", database="nope")
