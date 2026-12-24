@@ -65,8 +65,8 @@ pass the global cap when they arrive."""
 
 FILE_ARGUMENT_SCHEMA: Dict[str, Any] = {
     "type": "object",
-    "description": "A file the user gave you. Pass the file object the client gives you; "
-    "never base64 or a path.",
+    "description": "A file from the chat: the file object the client provides. "
+    "A base64 string or a path is not accepted.",
     "x-mcp-file": {"maxSize": MAX_UPLOAD_BYTES},
     "properties": {
         "id": {"type": "string"},

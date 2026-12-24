@@ -179,7 +179,7 @@ class FileToolsMixin:
             connection: Optional[str] = None,
             ctx: Optional[Context] = None,  # injected by the SDK, never by the model
         ) -> CallToolResult:
-            """Give the user a file stored in Odoo: an attachment or a binary field.
+            """Deliver a file stored in Odoo to the user: an attachment or a binary field.
 
             For a PDF already attached to a record, a supplier document, a photo,
             a product image, a logo. The file goes to the user's client as a

@@ -101,7 +101,7 @@ class BulkToolsMixin:
             For mass updates: tagging contacts, changing statuses.
 
             Args:
-                values: For a properties field give only the keys to change, as
+                values: A properties field takes only the keys to change, as
                     {"key": value}; other properties are kept.
                 lang: e.g. 'de_DE': write translatable fields in that language.
                 connection: Optional id of the Odoo connection to act on (hosted only).

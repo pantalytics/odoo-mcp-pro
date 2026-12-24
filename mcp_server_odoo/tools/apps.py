@@ -95,7 +95,7 @@ class RegisterPaymentToolsMixin:
                 ids: Posted invoices/bills to pay.
                 decision: Any subset of {"journal_id": 7, "amount": 100.0,
                     "payment_date": "2026-09-05", "communication": "..."}, or {}.
-                    Omit to ask.
+                    Without it the form or the field list comes back.
                 connection: Optional id of the Odoo connection to act on (hosted only).
 
             Returns:
