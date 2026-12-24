@@ -26,6 +26,7 @@ from urllib.parse import urljoin, urlparse
 from curl_cffi import requests as cffi_requests
 from curl_cffi.requests.errors import RequestsError
 
+from .dial_guard import DialRefused, curl_options
 from .safe_fetch import fetch_blocked
 from .xmlrpc_transport import transport_for_url
 
@@ -120,6 +121,7 @@ def _detect_via_web_version(
                 impersonate="chrome",
                 timeout=timeout,
                 allow_redirects=False,
+                curl_options=curl_options(target),
             )
             if resp.status_code not in (301, 302, 303, 307, 308):
                 break
@@ -131,7 +133,7 @@ def _detect_via_web_version(
             target = nxt
         else:
             return None
-    except RequestsError as e:
+    except (RequestsError, DialRefused) as e:
         logger.info(f"/web/version probe failed at {url}: {e}")
         return None
 

@@ -70,7 +70,7 @@ class TestAuthentication:
         with pytest.raises(OdooConnectionError, match="Not connected"):
             conn.authenticate()
 
-    @patch("urllib.request.urlopen")
+    @patch("mcp_server_odoo.odoo_connection.auth.open_url")
     def test_api_key_authentication_success(self, mock_urlopen, connection_api_key):
         """Test successful API key authentication."""
         # Mock successful API response
@@ -89,7 +89,7 @@ class TestAuthentication:
         assert connection_api_key.database == "mcp"
         assert connection_api_key.auth_method == "api_key"
 
-    @patch("urllib.request.urlopen")
+    @patch("mcp_server_odoo.odoo_connection.auth.open_url")
     def test_api_key_authentication_invalid(self, mock_urlopen, connection_api_key):
         """Test API key authentication with invalid key."""
         # Mock 401 response
@@ -151,7 +151,7 @@ class TestAuthentication:
         # Verify not authenticated
         assert not connection_password.is_authenticated
 
-    @patch("urllib.request.urlopen")
+    @patch("mcp_server_odoo.odoo_connection.auth.open_url")
     def test_authentication_fallback(self, mock_urlopen, config_both):
         """Test fallback from MCP /auth/validate to standard XML-RPC.
 
