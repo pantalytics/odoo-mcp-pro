@@ -188,17 +188,9 @@ class UploadToolsMixin:
             Unset, a file object means direct, no file means the page. The other
             way can fit better (e.g. many files or a zip).
 
-            On a client with a shell, `file` can describe a file on disk instead:
-            {"id": "f1", "name": "bon.pdf", "mimeType": "application/pdf",
-            "size": <bytes>}, plus {"digest": {"algorithm": "sha-256", "value":
-            <base64url, no padding>}} when known. The result then has an upload
-            link, `upload_id` and a curl command the user can run to upload the
-            file; a second call with the same arguments and `upload_id` then
-            attaches it.
-
             Args:
-                file: The client's file object, or a description of a file on
-                    disk. Without it the answer is an upload page.
+                file: The client's file object. Without it the answer is an
+                    upload page.
                 field_name: A Binary or Image field to write instead of attaching.
                 upload_id: Only on the call after an upload link.
                 batch_file: {"batch": <batch id>, "name": <the file's name in

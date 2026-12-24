@@ -19,6 +19,9 @@ from urllib.parse import urlparse
 
 from curl_cffi import requests as cffi_requests
 
+from .dial_guard import curl_options
+from .xmlrpc_transport import transport_for_url
+
 PROBE_TIMEOUT_SECONDS = 5
 _MAJOR_VERSION_RE = re.compile(r"(\d+)")
 _IMPERSONATE = "chrome"
@@ -106,7 +109,9 @@ def _timed(fn):
 def _probe_xmlrpc_version(url: str, timeout: int) -> ProbeResult:
     """P1: XML-RPC common.version(). Uses stdlib http.client TLS fingerprint."""
     t0 = perf_counter()
-    proxy = xmlrpc.client.ServerProxy(f"{url}/xmlrpc/2/common", allow_none=True)
+    proxy = xmlrpc.client.ServerProxy(
+        f"{url}/xmlrpc/2/common", allow_none=True, transport=transport_for_url(url, timeout)
+    )
     info = proxy.version()  # may raise on TLS reject / 4xx / timeout
     sv = info.get("server_version", "")
     svi = info.get("server_version_info") or []
@@ -128,6 +133,7 @@ def _probe_web_version(url: str, timeout: int) -> ProbeResult:
         impersonate=_IMPERSONATE,
         timeout=timeout,
         allow_redirects=False,  # SSRF: never follow a redirect to an unchecked host
+        curl_options=curl_options(url),
     )
     summary: Dict[str, Any] = {}
     if r.status_code == 200:
@@ -160,6 +166,7 @@ def _probe_web_health(url: str, timeout: int) -> ProbeResult:
         impersonate=_IMPERSONATE,
         timeout=timeout,
         allow_redirects=False,  # SSRF: never follow a redirect to an unchecked host
+        curl_options=curl_options(url),
     )
     text = (r.text or "")[:300]
     is_odoo_health = r.status_code == 200 and "pass" in text
@@ -181,6 +188,7 @@ def _probe_web_login(url: str, timeout: int) -> ProbeResult:
         impersonate=_IMPERSONATE,
         timeout=timeout,
         allow_redirects=False,  # SSRF: never follow a redirect to an unchecked host
+        curl_options=curl_options(url),
     )
     text_low = (r.text or "").lower()
     has_o_login = "o_login" in text_low or "o_database_list" in text_low
@@ -214,6 +222,7 @@ def _probe_root_headers(url: str, timeout: int) -> ProbeResult:
         impersonate=_IMPERSONATE,
         timeout=timeout,
         allow_redirects=False,  # SSRF: never follow a redirect to an unchecked host
+        curl_options=curl_options(url),
     )
     server = ""
     try:
@@ -244,6 +253,7 @@ def _probe_jsonrpc_version(url: str, timeout: int) -> ProbeResult:
         impersonate=_IMPERSONATE,
         timeout=timeout,
         allow_redirects=False,  # SSRF: never follow a redirect to an unchecked host
+        curl_options=curl_options(url),
     )
     summary: Dict[str, Any] = {}
     if r.status_code == 200:
@@ -283,6 +293,7 @@ def _probe_json2_unauth(url: str, timeout: int) -> ProbeResult:
         impersonate=_IMPERSONATE,
         timeout=timeout,
         allow_redirects=False,  # SSRF: never follow a redirect to an unchecked host
+        curl_options=curl_options(url),
     )
     summary: Dict[str, Any] = {"status_code": r.status_code}
     supports_json2 = False
@@ -343,6 +354,7 @@ def _asset_status(url: str, path: str, timeout: int) -> Optional[int]:
             impersonate=_IMPERSONATE,
             timeout=timeout,
             allow_redirects=False,
+            curl_options=curl_options(url),
         ).status_code
     except Exception:
         return None

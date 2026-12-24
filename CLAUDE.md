@@ -43,7 +43,7 @@ The SaaS features (multi-tenant, OAuth, admin UI, billing) live in the private
   `detection.detect_odoo`, `version_detect.{detect_api_version, JSON2_MIN_VERSION}`,
   `xmlrpc_transport.{transport_for_url, DEFAULT_XMLRPC_TIMEOUT}`,
   `connection_protocol.OdooConnectionProtocol`, `tools._common.run_blocking`,
-  `safe_fetch.is_unreachable_host`, `classification.is_odoo_platform_host`,
+  `safe_fetch.is_unreachable_host`, `dial_guard.{guard_dials, GuardedTransport}`, `classification.is_odoo_platform_host`,
   `exceptions.{BLOCKED, OdooExecutionError, OdooTimeoutError}`,
   `server.STREAMABLE_HTTP_OPTIONS`, `downloads.{DownloadStore, download_route}`, `uploads.{UploadStore, upload_route}`,
   `upload_s3.{S3UploadStore, upload_store}`, `config.load_upload_s3_settings`,

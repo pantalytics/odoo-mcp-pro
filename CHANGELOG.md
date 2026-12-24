@@ -15,6 +15,24 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 - A test fails when an outbound HTTP call in the package can follow a
   redirect without a check (#160).
 
+## [4.14.7] - 2026-12-24
+
+### Security
+- The API key check of an XML-RPC sign-in (`/mcp/auth/validate`) no longer
+  follows a redirect. It sent the API key along to wherever the redirect
+  pointed, also on another host. Every version before this one is affected:
+  update when your Odoo address redirects.
+- New `dial_guard`, for a host that connects to Odoo addresses other people
+  typed: the connection goes to the address that was checked, so a name that
+  answers differently on a second lookup never gets one. Off by default,
+  nothing changes for a self-hosted server.
+
+## [4.14.6] - 2026-12-24
+
+### Changed
+
+- skill tools describe reference text; file_upload drops the local-file route; URL-fetching tools say so in their hints.
+
 ## [4.14.5] - 2026-12-24
 
 ### Changed

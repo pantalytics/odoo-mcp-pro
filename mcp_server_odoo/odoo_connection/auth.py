@@ -20,6 +20,7 @@ import urllib.request
 import xmlrpc.client
 from typing import List, Optional
 
+from ..dial_guard import open_url
 from ..exceptions import OdooConnectionError
 
 logger = logging.getLogger(__name__)
@@ -212,7 +213,8 @@ class OdooConnectionAuthMixin:
             req.add_header("X-API-Key", self.config.api_key)
 
             # Make the request
-            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+            # No redirects: urllib would send the key along to wherever one points.
+            with open_url(req, timeout=self.timeout) as response:
                 data = json.loads(response.read().decode("utf-8"))
 
                 if data.get("success") and data.get("data", {}).get("valid"):

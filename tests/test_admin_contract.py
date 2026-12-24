@@ -24,6 +24,8 @@ ADMIN_IMPORTS = [
     ("mcp_server_odoo.error_handling", "ValidationError"),
     ("mcp_server_odoo.error_handling", "as_tool_error"),
     ("mcp_server_odoo.error_handling", "as_resource_error"),
+    ("mcp_server_odoo.dial_guard", "GuardedTransport"),
+    ("mcp_server_odoo.dial_guard", "guard_dials"),
     ("mcp_server_odoo.downloads", "DownloadStore"),
     ("mcp_server_odoo.downloads", "download_route"),
     ("mcp_server_odoo.uploads", "UploadStore"),
