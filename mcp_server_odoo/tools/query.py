@@ -30,6 +30,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .buttons import record_buttons
 from .field_hints import domain_field_names, drop_unknown_fields, unknown_fields_hint
 from .formatting import FILES_LEFT_OUT_NOTE
 
@@ -110,6 +111,7 @@ class QueryToolsMixin:
             record_id: int,
             fields: FieldsArg = None,
             connection: Optional[str] = None,
+            buttons: bool = False,
         ) -> RecordResult:
             """Get one record by ID.
 
@@ -121,8 +123,12 @@ class QueryToolsMixin:
 
             Args:
                 connection: Optional id of the Odoo connection to act on (hosted only).
+                buttons: Also list the buttons the form shows on this record now,
+                    each with the method it calls.
             """
-            result = await self._handle_get_record_tool(model, record_id, fields, connection)
+            result = await self._handle_get_record_tool(
+                model, record_id, fields, connection, buttons=buttons
+            )
             self._track_usage(_current_sub.get(), "record_get")
             return result
 
@@ -266,6 +272,7 @@ class QueryToolsMixin:
         record_id: int,
         fields: Optional[Union[List[str], str]],
         connection_selector: Optional[str] = None,
+        buttons: bool = False,
     ) -> RecordResult:
         """Handle get record tool request."""
         connection = None
@@ -347,7 +354,14 @@ class QueryToolsMixin:
                         note=FILES_LEFT_OUT_NOTE.format(names=", ".join(files_left_out)),
                     )
 
-                return RecordResult(record=record, metadata=metadata, warnings=warnings or None)
+                shown = None
+                if buttons:
+                    shown = await run_blocking(
+                        connection, record_buttons, connection, model, record_id
+                    )
+                return RecordResult(
+                    record=record, metadata=metadata, warnings=warnings or None, buttons=shown
+                )
 
         except ValidationError:
             raise

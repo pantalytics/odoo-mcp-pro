@@ -1,7 +1,7 @@
 ---
 name: communications
 description: Post messages and notes in Odoo chatter, schedule activities, attach files, and manage followers via the external API. Use when the user wants to log a call, leave an internal note, send an email through Odoo, schedule a follow-up, or add an attachment to any record.
-triggers: [chatter, message, note, log note, message_post, activity, follow-up, follower, subscribe, attachment, email, mail, send, schedule activity]
+triggers: [chatter, message, note, log note, message_post, activity, follow-up, follower, subscribe, attachment, email, mail, send, schedule activity, sign, signature, ondertekenen, handtekening, document, opbergen, archiveren]
 odoo_modules_any: [mail]
 ---
 

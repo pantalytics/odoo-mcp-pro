@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ._common import logger, run_blocking
+from .not_saved import can_verify, not_saved
 
 MAX_VALUE_CHARS = 120
 """A value longer than this is cut, so the answer stays small."""
@@ -46,28 +47,32 @@ def _full_replace(value: Any) -> bool:
 
 async def field_types(
     connection: Any, model: str, values: Dict[str, Any]
-) -> Tuple[Dict[str, str], List[str]]:
+) -> Tuple[Dict[str, str], List[str], Dict[str, str]]:
     """The written fields to compare, with their type, and those that cannot be.
 
     Not compared: bytes (binary, image), a link list written with commands
     whose result is not the value given, and a computed field that is not
     stored (written through an inverse, e.g. a password: read back it says
-    nothing about the write).
+    nothing about the write). The third part is what `not_saved` can judge,
+    which includes most of the ones not compared.
     """
     try:
         info = await run_blocking(connection, connection.fields_get, model)
     except Exception as e:  # the diff is extra; it never fails the write
         logger.debug("write changes: no fields_get for %s: %s", model, e)
-        return {}, []
+        return {}, [], {}
     if not isinstance(info, dict):
-        return {}, []
+        return {}, [], {}
     types: Dict[str, str] = {}
     skipped: List[str] = []
+    verify: Dict[str, str] = {}
     for name, value in values.items():
         meta = info.get(name)
         if name in _MAGIC_FIELDS or not isinstance(meta, dict):
             continue
         kind = str(meta.get("type") or "")
+        if can_verify(kind, meta.get("store") is not False):
+            verify[name] = kind
         if (
             kind in _SKIPPED_TYPES
             or meta.get("store") is False
@@ -76,7 +81,7 @@ async def field_types(
             skipped.append(name)
         else:
             types[name] = kind
-    return types, skipped
+    return types, skipped, verify
 
 
 async def read_rows(
@@ -166,6 +171,8 @@ class Snapshot:
     skipped: List[str] = field(default_factory=list)
     before: Optional[Dict[int, dict]] = None
     reason: str = ""  # why nothing is compared at all
+    verify: Dict[str, str] = field(default_factory=dict)
+    values: Dict[str, Any] = field(default_factory=dict)
 
 
 def describe(
@@ -204,11 +211,12 @@ async def snapshot(
         return Snapshot(
             reason=" Changes were not compared (the write ran in a company or language context)."
         )
-    types, skipped = await field_types(connection, model, values)
-    if not types:
+    types, skipped, verify = await field_types(connection, model, values)
+    if not types and not verify:
         reason = f" Not compared: {', '.join(skipped)}." if skipped else ""
         return Snapshot(skipped=skipped, reason=reason)
-    return Snapshot(types, skipped, await read_rows(connection, model, ids, types))
+    before = await read_rows(connection, model, ids, {**types, **verify})
+    return Snapshot(types, skipped, before, verify=verify, values=values)
 
 
 async def changes_since(
@@ -219,5 +227,15 @@ async def changes_since(
         return {}, taken.reason
     if taken.before is None:
         return {}, ""
-    after = await read_rows(connection, model, ids, taken.types)
-    return describe(changes(taken.before, after, taken.types, ids), taken.skipped)
+    after = await read_rows(connection, model, ids, {**taken.types, **taken.verify})
+    lost = not_saved(taken.values, taken.before, after, taken.verify, ids)
+    left = [name for name in taken.skipped if name not in lost]
+    found = changes(taken.before, after, taken.types, ids) if taken.types else None
+    extra, note = describe(found, left)
+    if lost:
+        extra["not_saved"] = lost
+        note = (
+            f" Not saved: {', '.join(lost)} (Odoo kept the old value; a setting or an app "
+            f"may switch the field off, or Odoo computes it).{note}"
+        )
+    return extra, note

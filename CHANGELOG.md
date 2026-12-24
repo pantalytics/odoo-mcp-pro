@@ -11,7 +11,52 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Added
+- `record_get(buttons=true)`: the buttons the form shows on this record now, each
+  with the method it calls, and the server actions of the Action menu.
+- `file_get(as_text=true)`: the text of a PDF or text file in Odoo, for example a
+  vendor bill that came in by mail. From Odoo's own index, or with the optional
+  extra `odoo-mcp-pro[pdf]` (pypdf).
+- The delivery wizards take `send_sms`: on the first delivery Odoo also asks
+  whether to text customers, and until that was answered nothing was validated.
+
+### Changed
+- `method_execute` says what the records show instead of "completed": the state
+  before and after, or that nothing changed. After `action_post` it names the
+  number, total, tax, lines without a tax, possible duplicates and, in another
+  currency, the booked amount and a missing exchange rate.
+- A wizard this server does not complete names the calls that finish it.
+- `record_import` counts created and updated apart.
+- `record_get` without `fields` puts state, partner, amounts and due dates first.
+- `message_post` says so when nobody was notified.
+- `payment_register`: the form shows "Another payment" when a payment is
+  registered already.
+- Skills: more Dutch questions find their text; `selling` names the invoice wizard
+  instead of a private method; `support` names the models of the open apps.
+
 ### Fixed
+- An invoice was paid twice by the same call: from Odoo 18 a payment waiting for
+  the bank leaves the open amount as it was. Such a payment, or one of the same
+  amount and day, is now named and refused; `paid_before` in the decision
+  registers another one. "Left to pay" takes payments in process off.
+- Applying a stock count twice set the stock to 0. The second time is refused.
+- A stock count entered as a new record was added to the stock instead of
+  replacing it: 70 counted where 48 was known gave 118. `record_create`,
+  `records_create` and `record_import` now use Odoo's inventory mode, which puts
+  the count on the line the product already has.
+- A vendor bill Odoo sees as a duplicate of a posted one is not posted without
+  `post_duplicate` in the decision. A second credit note needs
+  `credit_notes_before`.
+- `record_import` refuses rows that share an external id: the later row
+  overwrote the earlier one.
+- `record_update` and `records_update` said "Successfully updated" when Odoo kept
+  the old value (#153). They now name the fields under `not_saved`.
+- `create` and `write` on a model that names its argument differently failed over
+  JSON/2 with "Missing a required argument: 'values'".
+- `method_execute` with `create` and `vals_list`, as the skills write it, failed on
+  Odoo 14 to 18 with "tuple index out of range".
+- `action_post` on a vendor's third bill said "nothing was changed" while the bill
+  was posted: Odoo opens a dialog afterwards.
 - `method_execute` confirms a completed wizard by reading the records back
   (#183): it names the validated deliveries and their backorder, the cancelled
   order, the payment and the new credit note with their state. A wizard that

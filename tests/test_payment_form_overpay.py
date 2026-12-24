@@ -69,6 +69,23 @@ async def test_the_servers_refusal_is_said_in_the_forms_words():
     assert "To pay it anyway, ask the assistant to keep the extra as credit." in HTML
 
 
+def test_a_payment_already_registered_can_be_repeated_from_the_form():
+    """The form's pattern reads the amount out of the server's own sentence."""
+    from tests.test_payment_twice import Odoo, pay
+
+    odoo = Odoo()
+    pay(odoo, amount=100)
+    with pytest.raises(ValidationError) as exc:
+        pay(odoo, amount=100)
+    found = re.search(r"var AGAIN_HINT = /(.+)/;", HTML)
+    assert found
+    asked = re.search(found.group(1).replace("[\\d.]", "[0-9.]"), str(exc.value))
+    assert asked and float(asked.group(1)) == 100.0
+    assert 'name: "again", type: "checkbox"' in HTML
+    assert "decision.paid_before = paidBefore" in HTML
+    assert "paid_before" not in str(exc.value).replace(asked.group(0), "")
+
+
 def test_a_refusal_keeps_the_form_open():
     """The submit path no longer replaces the form with a bare error card."""
     submit_path = HTML[HTML.index("function onSubmit()") : HTML.index("submit.addEventListener")]

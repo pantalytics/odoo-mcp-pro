@@ -1,7 +1,7 @@
 ---
 name: finance
 description: Bookkeeping — journal entries, reconciliation, period close, VAT returns, and financial reports. Use for accounting, bookkeeping, boekhouding, GL, reconcile, tax/VAT, or period close.
-triggers: [finance, accounting, bookkeeping, boekhouding, journal, grootboek, reconcile, afstemmen, close, afsluiten, vat, btw, tax, p&l, balance]
+triggers: [finance, accounting, bookkeeping, boekhouding, journal, grootboek, reconcile, afstemmen, close, afsluiten, vat, btw, tax, p&l, profit, winst, verlies, balance, balans, credit note, creditfactuur, creditnota, bank, afschrift, reminder, herinnering, aanmaning, ongedaan, undo, second company, tweede bedrijf]
 odoo_modules_any: [account]
 ---
 

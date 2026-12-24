@@ -17,6 +17,27 @@ from ._common import logger
 FILES_LEFT_OUT_NOTE = "Images and files left out: {names}. Ask for one by name to get it."
 
 
+_ASKED_FIRST = (
+    "state",
+    "partner_id",
+    "amount_total",
+    "amount_residual",
+    "payment_state",
+    "invoice_date",
+    "invoice_date_due",
+    "date_order",
+    "invoice_status",
+    "currency_id",
+    "stage_id",
+    "user_id",
+    "default_code",
+    "list_price",
+    "qty_available",
+)
+"""What a person asks about an order, an invoice or a product. Scored by type and
+required flag alone, `sequence_prefix` went before the total."""
+
+
 class FormattingMixin:
     """Datetime formatting and smart default field selection."""
 
@@ -228,6 +249,9 @@ class FormattingMixin:
         # Tier 1: Essential fields (always included)
         if field_name in {"id", "name", "display_name", "active"}:
             return 1000
+
+        if field_name in _ASKED_FIRST:
+            return 900 - _ASKED_FIRST.index(field_name)
 
         # Exclude system/technical fields by prefix
         exclude_prefixes = ("_", "message_", "activity_", "website_message_")
