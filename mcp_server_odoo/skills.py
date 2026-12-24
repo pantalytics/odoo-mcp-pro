@@ -224,8 +224,8 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
 
         Useful when the user asks how to do a task in an Odoo domain
         (selling, buying, inventory, ...): the reference guide in one call.
-        If nothing comes back, try
-        `skill_get(name)` with a guessed name.
+        It returns nothing when no skill
+        matches; `skill_get(name)` reads a skill by its exact name.
 
         Args:
             question: The user's question or task, any language.

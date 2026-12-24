@@ -185,15 +185,15 @@ class UploadToolsMixin:
             zip: list them with file_batch_list and pass each as `batch_file`.
 
             `via`: "direct" takes the file passed here, "page" gives the link.
-            Unset, a file object means direct, no file means the page. Offer the
-            user the other way when it fits better (e.g. many files or a zip).
+            Unset, a file object means direct, no file means the page. The other
+            way can fit better (e.g. many files or a zip).
 
             A file on disk (you have a shell): describe it yourself, {"id": "f1",
             "name": "bon.pdf", "mimeType": "application/pdf", "size": <bytes>},
             plus {"digest": {"algorithm": "sha-256", "value": <base64url, no
-            padding>}} if you can. You get an upload link and `upload_id`: PUT
-            the file with the curl command given, then call again with the same
-            arguments and `upload_id`.
+            padding>}} if you can. The result has an upload link, `upload_id`
+            and a curl command that PUTs the file; a second call with the same
+            arguments and `upload_id` then attaches it.
 
             Args:
                 file: The client's file object, or your description of a file on

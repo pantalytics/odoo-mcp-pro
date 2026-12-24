@@ -11,6 +11,12 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.3] - 2026-12-24
+
+### Changed
+- The Errors and Translations instructions and `skill_find` say what a
+  result or a second tool shows, instead of telling the AI what to call.
+
 ## [4.14.2] - 2026-12-23
 
 ### Changed
