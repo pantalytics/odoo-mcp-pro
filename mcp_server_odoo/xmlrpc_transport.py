@@ -10,6 +10,8 @@ import threading
 import xmlrpc.client
 from urllib.parse import urlparse
 
+from .dial_guard import create_connection
+
 # Per-socket-operation timeout for XML-RPC calls to Odoo servers.
 DEFAULT_XMLRPC_TIMEOUT = 30
 
@@ -38,6 +40,7 @@ class TimeoutTransport(xmlrpc.client.Transport):
         # socket.create_connection() and apply it to every recv.
         conn = super().make_connection(host)
         conn.timeout = self._timeout
+        conn._create_connection = create_connection
         return conn
 
 
