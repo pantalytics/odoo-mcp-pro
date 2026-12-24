@@ -4,10 +4,10 @@ A method that returns without an error did not always do what was asked, and
 some undo their own work when called twice. So ``method_execute``
 
 - reads the records' own status fields before and after, and names what moved;
-- refuses the two calls Odoo's screen guards and its API does not: applying a
+- refuses the calls Odoo's screen guards and its API does not: applying a
   stock count that is not set (the list hides Apply then; the method would
-  write the stock to 0) and posting a vendor bill Odoo itself marks as a
-  duplicate.
+  write the stock to 0), posting a vendor bill Odoo itself marks as a
+  duplicate, and up to Odoo 16 cancelling what is booked.
 
 Every field is looked up in ``fields_get`` first: an Odoo version or an
 installation without it (no Inventory, no ``duplicated_ref_ids`` before 16)
@@ -40,6 +40,13 @@ _READS = ("read", "search", "fields_", "name_", "get_", "has_", "check_", "defau
 _NO_STATUS = ("write", "copy", "unlink", "message_", "activity_")
 """Methods whose work does not show in a status field. "Nothing changed" after a
 message was posted reads as a failure, and a second try sends it again."""
+
+_CANCEL_FROM_DRAFT = {
+    ("account.payment", "action_cancel"): "action_draft",
+    ("account.move", "button_cancel"): "button_draft",
+}
+"""Up to Odoo 16 these only set the state: the invoice of a cancelled payment
+stayed paid. The method that undoes the booking first; 17 does that itself."""
 
 _NOT_A_CHARGE = ("line_section", "line_subsection", "line_note")
 
@@ -112,6 +119,8 @@ def before_method(
         _refuse_count_not_set(connection, ids)
     if (model, method) == ("account.move", "action_post"):
         _refuse_duplicate_bill(connection, ids, decision)
+    if (model, method) in _CANCEL_FROM_DRAFT:
+        _refuse_cancel_of_booked(connection, model, method, ids)
     if len(ids) > MAX_TRACKED:
         return Before()
     info = model_fields(connection, model)
@@ -179,6 +188,31 @@ def _refuse_count_not_set(connection: OdooConnectionProtocol, ids: List[int]) ->
         "be done already. Nothing was applied: Odoo would have set the stock to 0. For a "
         "new count, write inventory_quantity first."
     )
+
+
+def _refuse_cancel_of_booked(
+    connection: OdooConnectionProtocol, model: str, method: str, ids: List[int]
+) -> None:
+    rows = read_rows(connection, model, ids, ["display_name", "state"])
+    booked = [f"{label(r)} (id {r.get('id')})" for r in rows if r.get("state") == "posted"]
+    major = _odoo_major(connection) if booked else None
+    if major is None or major > 16:
+        return
+    raise ValidationError(
+        f"Still booked: {_listed(booked)}. Nothing was cancelled: this Odoo version would "
+        "leave the payment and its invoice matched, so the invoice would still count it. "
+        f"Call {_CANCEL_FROM_DRAFT[(model, method)]} first, then {method}."
+    )
+
+
+def _odoo_major(connection: OdooConnectionProtocol) -> Optional[int]:
+    """The major version, None when Odoo does not say."""
+    try:
+        info = connection.get_server_version() or {}
+        return int((info.get("server_version_info") or info.get("version_info"))[0])
+    except Exception as e:
+        logger.debug("no Odoo version: %s", e)
+        return None
 
 
 def _refuse_duplicate_bill(

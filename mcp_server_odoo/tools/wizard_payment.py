@@ -246,8 +246,15 @@ def _refuse_paid_before(
     bank has not confirmed, or the same amount on the same day."""
     day = str(wizard.get("payment_date") or "")
     # Without an amount a payment plan offers its next instalment, so the same
-    # call again would pay that one too.
-    next_one = amount is None and float(wizard.get("amount") or 0) < _open_amount(wizard) - _CENT
+    # call again would pay that one too. The last one is all that is open.
+    next_one = (
+        amount is None
+        and any(p.date == day for p in earlier)
+        and (
+            float(wizard.get("amount") or 0) < _open_amount(wizard) - _CENT
+            or _has_instalments(connection, ids)
+        )
+    )
     suspects = [
         p
         for p in earlier
@@ -271,6 +278,16 @@ def _refuse_paid_before(
         f"{names} {have} payments registered already: {_listed(earlier)}. Nothing was paid. "
         f"To register another payment on top, confirm with the user and add paid_before: {total}."
     )
+
+
+def _has_instalments(connection: OdooConnectionProtocol, ids: List[int]) -> bool:
+    """True when an invoice has more than one due date."""
+    domain = [["move_id", "in", ids], ["display_type", "=", "payment_term"]]
+    try:
+        count = connection.search_count("account.move.line", domain)
+    except Exception:
+        return False
+    return isinstance(count, int) and count > len(ids)
 
 
 def _check_overpayment(

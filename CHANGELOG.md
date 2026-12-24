@@ -65,6 +65,11 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 - `payment_register` without an amount, called twice on an invoice with a payment
   plan, also paid the next instalment. A payment set to paid by hand is asked
   about too, and an equal instalment on top of one in process is accepted.
+- The last instalment was still paid by that second call when the one before was
+  booked at once (seen on Odoo 18).
+- Up to Odoo 16, cancelling a booked payment or invoice through `method_execute`
+  left the two matched: the payment was cancelled and the invoice stayed paid. It
+  is refused with the method to call first, `action_draft` or `button_draft`.
 
 ## [4.14.7] - 2026-12-24
 

@@ -213,3 +213,32 @@ def test_a_plan_paid_without_an_amount_does_not_pay_the_next_instalment_too():
         pay(odoo)
     assert len(odoo.payments) == 1
     pay(odoo, paid_before=odoo.payments[0]["amount"])
+
+
+class LastInstalment(Odoo):
+    """Two instalments, the first one booked: what the wizard offers is all that is open."""
+
+    def read(self, model, ids, fields=None):
+        rows = super().read(model, ids, fields)
+        if model == "account.payment.register":
+            rows[0].update(source_amount_currency=self.residual, source_currency_id=[1, "EUR"])
+        return rows
+
+    def search_count(self, model, domain):
+        assert (model, domain[0]) == ("account.move.line", ["move_id", "in", [1]])
+        return self.instalments
+
+
+@pytest.mark.parametrize("instalments", [2, 1])
+def test_the_last_instalment_is_not_paid_by_the_call_that_paid_the_one_before(instalments):
+    """Walked on Odoo 18: 2 x 300, the same call twice paid both."""
+    odoo = LastInstalment(books=True)
+    odoo.instalments = instalments
+    pay(odoo, amount=100)
+    if instalments == 1:  # the rest after a part is not a repeat
+        assert "Left to pay: INV/1: 0.00 EUR" in pay(odoo)
+        return
+    with pytest.raises(ValidationError, match="paid_before: 100.0"):
+        pay(odoo)
+    assert "Left to pay: INV/1: 0.00 EUR" in pay(odoo, paid_before=100)
+    assert len(odoo.payments) == 2
