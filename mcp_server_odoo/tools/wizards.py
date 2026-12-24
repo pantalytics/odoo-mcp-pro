@@ -28,6 +28,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..connection_protocol import OdooConnectionProtocol
 from ..error_handling import ValidationError
+from .wizard_outcome import (
+    backorders_of,
+    confirm_credit_note,
+    confirm_payments,
+    confirm_state,
+    credit_note_ids,
+)
 
 # --- Per-wizard decision schemas (primitive fields only, per the MCP
 #     elicitation spec: no nested objects or arrays of objects). ---
@@ -156,7 +163,11 @@ def _apply_backorder(
         "stock.backorder.confirmation", method, ids=[wiz_id], context=ctx
     )
     verb = "with a backorder" if data.get("create_backorder") else "without a backorder"
-    return {"completion_method": method, "result": result, "message": f"Validated {verb}."}
+    pickings = list(ctx.get("button_validate_picking_ids") or [])
+    message = confirm_state(connection, "stock.picking", pickings, "done", f"Validated {verb}.")
+    if data.get("create_backorder"):
+        message += backorders_of(connection, pickings)
+    return {"completion_method": method, "result": result, "message": message}
 
 
 def _apply_register_payment(
@@ -188,6 +199,7 @@ def _apply_register_payment(
     )
     if extra > 0:
         paid += f" That is {_money(extra, currency)} more than was open; it stays as credit."
+    paid += confirm_payments(connection, result)
     return {
         "completion_method": "action_create_payments",
         "result": result,
@@ -309,7 +321,9 @@ def _apply_sale_cancel(
     ctx = _build_context(action, origin_model, origin_ids)
     wiz_id = connection.create("sale.order.cancel", {}, context=ctx)
     result = connection.call_method("sale.order.cancel", "action_cancel", ids=[wiz_id], context=ctx)
-    return {"completion_method": "action_cancel", "result": result, "message": "Order cancelled."}
+    orders = list(origin_ids or []) if origin_model == "sale.order" else []
+    message = confirm_state(connection, "sale.order", orders, "cancel", "Order cancelled.")
+    return {"completion_method": "action_cancel", "result": result, "message": message}
 
 
 def _apply_reverse_moves(
@@ -333,6 +347,8 @@ def _apply_reverse_moves(
         mv = connection.search_read("account.move", [["id", "=", origin_ids[0]]], ["journal_id"])
         if mv and mv[0].get("journal_id"):
             vals["journal_id"] = mv[0]["journal_id"][0]
+    moves = list(origin_ids or []) if origin_model == "account.move" else []
+    before = credit_note_ids(connection, moves)
     wiz_id = connection.create("account.move.reversal", vals, context=ctx)
     result = connection.call_method(
         "account.move.reversal", "reverse_moves", ids=[wiz_id], context=ctx
@@ -340,7 +356,7 @@ def _apply_reverse_moves(
     return {
         "completion_method": "reverse_moves",
         "result": result,
-        "message": "Credit note created.",
+        "message": confirm_credit_note(connection, moves, before),
     }
 
 
