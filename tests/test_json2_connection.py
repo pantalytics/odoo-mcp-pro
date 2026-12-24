@@ -89,6 +89,50 @@ class TestOdooJSON2Call:
         call_url = mock_client.post.call_args[0][0]
         assert call_url == "http://localhost:8069/json/2/res.partner/search"
 
+    @pytest.mark.parametrize(
+        "model, method",
+        [
+            ("res.partner", "../ir.mail_server/search_count"),
+            ("res.partner", "../res.users/context_get"),
+            ("res.partner", "read?x=1"),
+            ("res.partner", "read#x"),
+            ("res.partner", "%2e%2e/res.users/read"),
+            ("res.partner", "..\\res.users\\read"),
+            ("res.partner", " read"),
+            ("res.partner", "read\n"),
+            ("res.partner", ""),
+            ("res.partner", "réad"),
+            ("..", "read"),
+            ("res..partner", "read"),
+            ("res.partner/../res.users", "read"),
+            ("../../web/session/x", "read"),
+            ("", "read"),
+            (None, "read"),
+        ],
+    )
+    def test_call_refuses_more_than_a_name(self, connected_json2, model, method):
+        """Model and method are URL path parts: "../" reached another model
+        than the one whose access was checked. Nothing may leave the server."""
+        conn, mock_client = connected_json2
+        with pytest.raises(OdooExecutionError, match="is not a valid Odoo"):
+            conn._call(model, method)
+        mock_client.post.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "model, method",
+        [
+            ("res.partner", "search_read"),
+            ("x_studio_model2", "x_do_it"),
+            ("base", "has_access"),
+            ("account.move.line", "action_2_post"),
+        ],
+    )
+    def test_call_accepts_every_plain_name(self, connected_json2, model, method):
+        conn, mock_client = connected_json2
+        mock_client.post.return_value = _ok_response(True)
+        assert conn._call(model, method) is True
+        assert mock_client.post.call_args[0][0].endswith(f"/json/2/{model}/{method}")
+
     def test_call_401_raises(self, connected_json2):
         conn, mock_client = connected_json2
         mock_client.post.return_value = _error_response(401, {"message": "Invalid token"})
