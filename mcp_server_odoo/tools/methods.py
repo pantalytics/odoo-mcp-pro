@@ -225,13 +225,15 @@ class MethodsToolsMixin:
                     raise ValidationError("Not authenticated with Odoo")
 
                 call_kwargs = _normalize_kwargs(method, kwargs or {})
-                before = await run_blocking(
-                    connection, before_method, connection, model, method, ids, decision
-                )
+
+                def check_and_call():
+                    # In one go: with the lock let go in between, two calls at once
+                    # both pass the check, and the second count empties the stock.
+                    before = before_method(connection, model, method, ids, decision)
+                    return before, connection.call_method(model, method, ids=ids, **call_kwargs)
+
                 try:
-                    value = await run_blocking(
-                        connection, connection.call_method, model, method, ids=ids, **call_kwargs
-                    )
+                    before, value = await run_blocking(connection, check_and_call)
                 except OdooExecutionError as e:
                     # Odoo encodes the return value after the method ran. A
                     # "Connection error" here invites a retry: a second post or

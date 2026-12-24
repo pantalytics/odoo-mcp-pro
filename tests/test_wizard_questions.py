@@ -83,6 +83,7 @@ async def test_both_answers_in_one_call_validate_it(send, method):
     model, called, context = odoo.calls[-1]
     assert (model, called) == ("confirm.stock.sms", method)
     assert context["skip_backorder"] is True
+    assert ("now off for the company" in result["message"]) is (not send)
 
 
 @pytest.mark.asyncio
@@ -90,6 +91,7 @@ async def test_the_sms_question_alone():
     odoo = Warehouse(short=False)
     asked = await validate(odoo)
     assert "send_sms" in asked["followup"]["decision_fields"]
+    assert "off for the whole company" in asked["message"]
     result = await validate(odoo, {"send_sms": False})
     assert result["result_kind"] == "completed" and odoo.state == "done"
 

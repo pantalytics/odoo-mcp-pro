@@ -37,6 +37,10 @@ MAX_NAMED = 10
 _READS = ("read", "search", "fields_", "name_", "get_", "has_", "check_", "default_", "export_")
 """Methods that write nothing by Odoo's naming; no reads are spent on them."""
 
+_NO_STATUS = ("write", "copy", "unlink", "message_", "activity_")
+"""Methods whose work does not show in a status field. "Nothing changed" after a
+message was posted reads as a failure, and a second try sends it again."""
+
 _NOT_A_CHARGE = ("line_section", "line_subsection", "line_note")
 
 
@@ -102,7 +106,7 @@ def before_method(
     decision: Optional[Dict[str, Any]],
 ) -> Before:
     """Refuse what would be done twice, and remember the status fields."""
-    if not ids or method.startswith(_READS):
+    if not ids or method.startswith(_READS + _NO_STATUS):
         return Before()
     if (model, method) == ("stock.quant", "action_apply_inventory"):
         _refuse_count_not_set(connection, ids)
@@ -206,8 +210,8 @@ def _refuse_duplicate_bill(
     if found:
         raise ValidationError(
             f"{_listed(found)}: same vendor with the same reference, or the same amount and "
-            "date. Nothing was posted. To post it anyway, call again with "
-            'decision={"post_duplicate": true}.'
+            "date. Nothing was posted. To post it anyway, confirm with the user and call again "
+            'with decision={"post_duplicate": true}.'
         )
 
 
@@ -235,8 +239,11 @@ def _posted(connection: OdooConnectionProtocol, rows: List[Dict[str, Any]], move
     ]
     moves = read_rows(connection, "account.move", ids, fields) or rows
     draft = [m for m in moves if m.get("state") == "draft"]
-    done = [_one_posted(connection, m) for m in moves if m.get("state") == "posted"]
-    note = f" Posted: {_listed(done)}." if done else ""
+    done = [m for m in moves if m.get("state") == "posted"]
+    # Each one costs reads of its own, so only those that are named are looked into.
+    named = [_one_posted(connection, m) for m in done[:MAX_NAMED]]
+    more = f" and {len(done) - MAX_NAMED} more" if len(done) > MAX_NAMED else ""
+    note = f" Posted: {'; '.join(named)}{more}." if done else ""
     if draft:
         names = _listed([label(m) for m in draft])
         note += f" Not posted, still draft: {names} (Odoo posts a future date on that date)."

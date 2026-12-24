@@ -38,10 +38,13 @@ class Payment:
     date: str
     in_process: bool
     moves: List[int] = field(default_factory=list)
+    booked: bool = True
 
     def __str__(self) -> str:
         when = f" on {self.date}" if self.date else ""
-        state = " (in process at the bank)" if self.in_process else ""
+        state = "" if self.booked else " (no journal entry)"
+        if self.in_process:
+            state = " (in process at the bank)"
         return f"{self.name}: {money(self.amount, self.currency)}{when}{state}"
 
 
@@ -56,7 +59,8 @@ def apply_register_payment(
     vals = {k: v for k, v in data.items() if v is not None}
     overpay = vals.pop("overpay", False)
     paid_before = vals.pop("paid_before", None)
-    earlier = registered_payments(connection, origin_model, origin_ids)
+    known = registered_payments(connection, origin_model, origin_ids)
+    earlier = known or []
     wiz_id = connection.create("account.payment.register", vals, context=ctx)
     wizard: Dict[str, Any] = {}
     if "amount" in vals or earlier:
@@ -81,8 +85,10 @@ def apply_register_payment(
     paid += confirm_payments(connection, result)
     if extra > 0:
         paid += f" That is {money(extra, currency)} more than was open; it stays as credit."
-    after = registered_payments(connection, origin_model, origin_ids)
-    if len(after) > len(earlier) + 1 and len(origin_ids) == 1:
+    if known is None:
+        paid += " Earlier payments could not be checked; look on the invoice for a double one."
+    after = registered_payments(connection, origin_model, origin_ids) or []
+    if known is not None and len(after) > len(earlier) + 1 and len(origin_ids) == 1:
         paid += f" Another payment was registered at the same moment: {_listed(after)}."
     return {
         "completion_method": "action_create_payments",
@@ -96,20 +102,31 @@ def apply_register_payment(
 
 def registered_payments(
     connection: OdooConnectionProtocol, model: str, ids: List[int]
-) -> List[Payment]:
+) -> Optional[List[Payment]]:
     """The payments on these invoices, booked or still in process. [] when this
-    Odoo does not say."""
+    Odoo keeps none of it, None when reading it failed."""
     if model != "account.move" or not ids:
         return []
     fields = ["invoice_payments_widget", "matched_payment_ids", "currency_id"]
     rows = read_rows(connection, "account.move", ids, fields)
-    found = {p.id: p for row in rows for p in _booked(row)}
+    if not rows and model_fields(connection, "account.move"):
+        return None
+    found: Dict[int, Payment] = {}
+    for part in (p for row in rows for p in _booked(row)):
+        # One payment on two instalments, or on two invoices, is two lines here.
+        if part.id in found:
+            found[part.id].amount = round(found[part.id].amount + part.amount, 2)
+        else:
+            found[part.id] = part
     linked: Dict[int, List[int]] = {}
     for row in rows:
         matched = row.get("matched_payment_ids")
         for payment_id in matched if isinstance(matched, list) else []:
             linked.setdefault(payment_id, []).append(row["id"])
-    for payment in _in_process(connection, linked):
+    unbooked = _unbooked(connection, linked)
+    if unbooked is None:
+        return None
+    for payment in unbooked:
         found.setdefault(payment.id, payment)
     return list(found.values())
 
@@ -141,25 +158,31 @@ def _booked(row: Dict[str, Any]) -> List[Payment]:
     ]
 
 
-def _in_process(connection: OdooConnectionProtocol, linked: Dict[int, List[int]]) -> List[Payment]:
-    """Those of the linked payments that wait for the bank: no journal entry,
-    so the invoice does not count them yet. The state is called ``in_process``
-    on Odoo 18 and 19 and ``paid`` on 20, where a settled one is ``reconciled``."""
+def _unbooked(
+    connection: OdooConnectionProtocol, linked: Dict[int, List[int]]
+) -> Optional[List[Payment]]:
+    """Those of the linked payments without a journal entry. While they wait for
+    the bank the invoice does not count them. The state is then ``in_process``
+    on Odoo 18 and 19 and ``paid`` on 20. The next state (``paid``, on 20
+    ``reconciled``) is also what the button Validate on the payment sets, and
+    then the open amount is still as it was; so it is asked about too."""
     if not linked:
         return []
     state = model_fields(connection, "account.payment").get("state")
     options = state.get("selection") if isinstance(state, dict) else None
     names = [o[0] for o in options or [] if isinstance(o, (list, tuple)) and o]
-    waiting = "paid" if "reconciled" in names else "in_process"
+    waiting, settled = ("paid", "reconciled") if "reconciled" in names else ("in_process", "paid")
     rows = read_rows(
         connection,
         "account.payment",
         list(linked),
         ["display_name", "amount", "currency_id", "date", "state", "move_id", "invoice_ids"],
     )
+    if not rows:
+        return None
     out = []
     for row in rows:
-        if row.get("state") != waiting or row.get("move_id"):
+        if row.get("state") not in (waiting, settled) or row.get("move_id"):
             continue
         currency = row.get("currency_id")
         name = currency[1] if isinstance(currency, (list, tuple)) and len(currency) > 1 else ""
@@ -171,8 +194,9 @@ def _in_process(connection: OdooConnectionProtocol, linked: Dict[int, List[int]]
                 float(row.get("amount") or 0),
                 name,
                 str(row.get("date") or ""),
-                True,
+                row.get("state") == waiting,
                 list(moves),
+                False,
             )
         )
     return out
@@ -186,12 +210,27 @@ def _listed(payments: List[Payment]) -> str:
 
 
 def _read_wizard(connection: OdooConnectionProtocol, wiz_id: int) -> Dict[str, Any]:
-    fields = ["payment_difference", "currency_id", "amount", "payment_date"]
+    fields = [
+        "payment_difference",
+        "currency_id",
+        "amount",
+        "payment_date",
+        "source_amount_currency",
+        "source_currency_id",
+    ]
     try:
         rows = connection.read("account.payment.register", [wiz_id], fields)
     except Exception:
         return {}
     return rows[0] if isinstance(rows, list) and rows and isinstance(rows[0], dict) else {}
+
+
+def _open_amount(wizard: Dict[str, Any]) -> float:
+    """All that is open on the invoices, later instalments included. 0 when the
+    wizard does not say, or says it in another currency than the payment's."""
+    if wizard.get("source_currency_id") != wizard.get("currency_id"):
+        return 0.0
+    return float(wizard.get("source_amount_currency") or 0)
 
 
 def _refuse_paid_before(
@@ -206,11 +245,15 @@ def _refuse_paid_before(
     """Ask before paying on top of a payment that may be this very one: one the
     bank has not confirmed, or the same amount on the same day."""
     day = str(wizard.get("payment_date") or "")
+    # Without an amount a payment plan offers its next instalment, so the same
+    # call again would pay that one too.
+    next_one = amount is None and float(wizard.get("amount") or 0) < _open_amount(wizard) - _CENT
     suspects = [
         p
         for p in earlier
-        if p.in_process
-        or (amount is not None and abs(p.amount - float(amount)) < _CENT and p.date == day)
+        if not p.booked
+        or (p.date == day and next_one)
+        or (p.date == day and amount is not None and abs(p.amount - float(amount)) < _CENT)
     ]
     if not suspects and paid_before is None:
         return
@@ -226,7 +269,7 @@ def _refuse_paid_before(
         )
     raise ValidationError(
         f"{names} {have} payments registered already: {_listed(earlier)}. Nothing was paid. "
-        f"To register another payment on top, add paid_before: {total}."
+        f"To register another payment on top, confirm with the user and add paid_before: {total}."
     )
 
 
@@ -265,6 +308,10 @@ def _check_overpayment(
         amount = wizard.get("amount")  # Odoo's default: all that is not booked
     if amount is None or not isinstance(difference, (int, float)):
         return 0.0, currency
+    full = _open_amount(wizard)
+    if waiting and full:
+        # With a payment plan the difference is only about the next instalment.
+        difference = full - float(amount)
     extra = round(waiting - float(difference), 2)
     if extra <= 0:
         return 0.0, currency

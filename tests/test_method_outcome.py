@@ -4,6 +4,8 @@ Walked on Odoo 19: applying a stock count twice emptied the stock, a vendor
 bill posted twice and without VAT, all answered with "completed".
 """
 
+import asyncio
+import time
 from unittest.mock import Mock
 
 import pytest
@@ -75,6 +77,13 @@ async def test_reading_costs_no_extra_reads():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("method", ["message_post", "write", "unlink", "copy"])
+async def test_nothing_changed_is_not_said_of_work_a_state_does_not_show(method):
+    message = (await run(Odoo(_order("sale")), "sale.order", method, [1]))["message"]
+    assert message == f"sale.order.{method} ran without an error."
+
+
+@pytest.mark.asyncio
 async def test_a_model_without_a_state_only_says_it_ran():
     odoo = Odoo({"x.model": [{"id": 1, "display_name": "X"}]})
     message = (await run(odoo, "x.model", "do_it", [1]))["message"]
@@ -118,6 +127,19 @@ async def test_a_count_of_zero_that_is_set_is_applied():
 async def test_an_odoo_without_the_set_field_is_left_alone():
     odoo = Odoo({"stock.quant": [{"id": 8, "display_name": "Q"}]})
     await run(odoo, "stock.quant", "action_apply_inventory", [8])
+    assert len(odoo.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_count_applied_twice_at_once_is_applied_once():
+    def apply(rows):
+        time.sleep(0.02)
+        rows["stock.quant"][0].update(quantity=70.0, inventory_quantity_set=False)
+
+    odoo = Odoo(_quant(True), apply)
+    call = ("stock.quant", "action_apply_inventory", [8])
+    answers = await asyncio.gather(run(odoo, *call), run(odoo, *call), return_exceptions=True)
+    assert [isinstance(a, ValidationError) for a in answers] == [False, True]
     assert len(odoo.calls) == 1
 
 
@@ -196,3 +218,15 @@ async def test_a_move_left_in_draft_is_not_a_success():
     result = await run(Odoo(_bill()), "account.move", "action_post", [3])
     assert result["success"] is False
     assert "Not posted" in result["message"]
+
+
+@pytest.mark.asyncio
+async def test_only_the_invoices_that_are_named_are_looked_into():
+    rows = _bill()
+    first = rows["account.move"][0]
+    rows["account.move"] = [{**first, "id": i} for i in range(1, 41)]
+    odoo = Odoo(rows, lambda r: [m.update(state="posted") for m in r["account.move"]])
+    odoo.read = Mock(side_effect=odoo.read)
+    message = (await run(odoo, "account.move", "action_post", list(range(1, 41))))["message"]
+    assert "and 30 more" in message
+    assert odoo.read.call_count < 20

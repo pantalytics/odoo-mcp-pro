@@ -39,7 +39,7 @@ def main() -> None:
             size += len(text)
             if size > limit:
                 break
-        print(json.dumps({"text": "\n\n".join(parts), "pages": len(reader.pages)}))
+        print(json.dumps({"text": "\n\n".join(parts)[: limit + 1]}))
     except Exception:
         print(json.dumps({"error": "unreadable"}))
 

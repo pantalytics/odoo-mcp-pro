@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from typing import Any, Optional
 
@@ -26,6 +27,9 @@ from ._common import logger
 
 MAX_TEXT = 40_000
 PDF_TIMEOUT = 30
+
+_READERS = threading.Semaphore(2)
+"""Each reader may use 768 MB, so two at a time for the whole server."""
 
 _CHILD = Path(__file__).with_name("pdf_text_child.py")
 
@@ -80,14 +84,15 @@ def _decoded(data: bytes) -> str:
 
 def _pdf_text(data: bytes) -> str:
     try:
-        done = subprocess.run(
-            [sys.executable, "-I", str(_CHILD), str(MAX_TEXT)],
-            input=data,
-            capture_output=True,
-            timeout=PDF_TIMEOUT,
-            env={},
-            check=False,
-        )
+        with _READERS:
+            done = subprocess.run(
+                [sys.executable, "-I", str(_CHILD), str(MAX_TEXT)],
+                input=data,
+                capture_output=True,
+                timeout=PDF_TIMEOUT,
+                env={},
+                check=False,
+            )
         answer = json.loads(done.stdout)
     except subprocess.TimeoutExpired:
         answer = {"error": "timeout"}

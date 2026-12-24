@@ -104,7 +104,7 @@
   // form the same choice is a tick box, so say that instead; a card with no
   // form under it sends the person back to the assistant.
   var OVERPAY_HINT = /\s*To keep the difference as credit, add overpay: true\.?/;
-  var AGAIN_HINT = /\s*To register another payment on top, add paid_before: ([\d.]*\d)\.?/;
+  var AGAIN_HINT = /\s*To register another payment on top, confirm with the user and add paid_before: ([\d.]*\d)\.?/;
   function plain(text, inForm) {
     text = String(text || "").replace(/^Error executing tool [\w.]+: /, "");
     text = text.replace(AGAIN_HINT, inForm

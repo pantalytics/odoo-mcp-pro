@@ -61,6 +61,10 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
   (#183): it names the validated deliveries and their backorder, the cancelled
   order, the payment and the new credit note with their state. A wizard that
   returned without an error but changed nothing is now an error.
+- Two calls at the same moment that apply one stock count: the second is refused.
+- `payment_register` without an amount, called twice on an invoice with a payment
+  plan, also paid the next instalment. A payment set to paid by hand is asked
+  about too, and an equal instalment on top of one in process is accepted.
 
 ## [4.14.7] - 2026-12-24
 

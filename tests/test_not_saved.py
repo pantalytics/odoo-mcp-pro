@@ -74,10 +74,10 @@ async def test_one_of_two_fields_was_not_kept():
 
 
 @pytest.mark.asyncio
-async def test_a_tag_added_with_a_command():
-    values = {"category_id": [[4, 9, 0]]}
-    assert "not_saved" not in await update(Odoo(), values)
-    assert (await update(Odoo("category_id"), values))["not_saved"] == ["category_id"]
+async def test_a_tag_that_does_not_show_may_be_archived():
+    """Odoo leaves an archived tag out of the list, also right after linking it."""
+    result = await update(Odoo("category_id"), {"category_id": [[4, 9, 0]]})
+    assert result["success"] is True and "not_saved" not in result
 
 
 @pytest.mark.asyncio
@@ -99,6 +99,8 @@ async def test_a_kept_price_list_and_a_password_are_not_doubted():
         ("many2one", [5, "X"], False, True),
         ("many2many", [1, 2], [[6, 0, [2, 1]]], False),
         ("many2many", [1, 2], [1], True),
+        ("many2many", [1, 2], False, True),
+        ("many2many", [1], [[6, 0, [1, 9]]], False),
         ("one2many", [1], [[0, 0, {}]], False),
         ("one2many", [1], [[2, 1, 0]], True),
         ("selection", "a", "b", True),

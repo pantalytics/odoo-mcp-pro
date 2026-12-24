@@ -22,8 +22,12 @@ and shows a banner on a duplicate bill. Over the API none of that is seen.
    is not set, `duplicated_ref_ids`, existing credit notes.
 3. **A second time that can be meant is confirmed with a number that the action
    itself changes** (`paid_before`, `credit_notes_before`). Repeating the
-   confirmed call is refused again, so a retry after a timeout is safe.
-4. Every field is looked up first. An Odoo without it has nothing to check.
+   confirmed call is refused again, so a retry after a timeout is safe. The number
+   is in the refusal, so it proves the assistant read it, not that a person agreed;
+   the refusal therefore asks to confirm with the user.
+4. Every field is looked up first. An Odoo without it has nothing to check. Where
+   the earlier payments cannot be read, the payment goes on and the answer says so.
+5. Check and call are one step under the connection's lock.
 
 ## Consequences
 

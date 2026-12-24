@@ -146,3 +146,70 @@ def test_paid_before_without_a_payment_is_not_accepted():
 def test_an_odoo_that_says_nothing_has_no_earlier_payments():
     assert registered_payments(Mock(), "account.move", [1]) == []
     assert registered_payments(Mock(), "sale.order", [1]) == []
+
+
+def test_a_payment_marked_as_paid_by_hand_is_asked_about():
+    """Validate on the payment sets it to paid; the open amount is still as it was."""
+    odoo = Odoo()
+    pay(odoo)
+    odoo.payments[0]["state"] = "paid"
+    with pytest.raises(ValidationError, match="PBNK/1.*paid_before: 300.0"):
+        pay(odoo)
+    assert len(odoo.payments) == 1
+
+
+class Plan(Odoo):
+    """Three instalments of 100: the wizard offers one and compares with that."""
+
+    def read(self, model, ids, fields=None):
+        rows = super().read(model, ids, fields)
+        if model == "account.payment.register":
+            amount = self.wizards[ids[0]].get("amount", 100.0)
+            rows[0].update(
+                amount=amount,
+                payment_difference=(100.0 if amount == 100 else 300.0) - amount,
+                source_amount_currency=300.0,
+                source_currency_id=[1, "EUR"],
+            )
+        return rows
+
+
+def test_the_second_of_three_equal_instalments_is_not_more_than_is_open():
+    odoo = Plan()
+    pay(odoo, amount=100)
+    pay(odoo, amount=100, paid_before=100)
+    pay(odoo, amount=100, paid_before=200)
+    with pytest.raises(ValidationError, match="0.00 EUR open"):
+        pay(odoo, amount=100, paid_before=300)
+    assert len(odoo.payments) == 3
+
+
+def test_earlier_payments_that_cannot_be_read_are_said():
+    odoo = Odoo()
+    pay(odoo, amount=100)
+    read = odoo.read
+
+    def refuse(model, ids, fields=None):
+        if model == "account.payment":
+            raise RuntimeError("no access")
+        return read(model, ids, fields)
+
+    odoo.read = refuse
+    assert "Earlier payments could not be checked" in pay(odoo, amount=100)
+
+
+def test_one_payment_over_two_instalments_is_one_amount():
+    odoo = Odoo(books=True)
+    pay(odoo, amount=120)
+    odoo.payments = [{**odoo.payments[0], "amount": part} for part in (90, 30)]
+    with pytest.raises(ValidationError, match="paid_before: 120.0"):
+        pay(odoo, amount=120)
+
+
+def test_a_plan_paid_without_an_amount_does_not_pay_the_next_instalment_too():
+    odoo = Plan(books=True)
+    pay(odoo)
+    with pytest.raises(ValidationError, match="paid_before: "):
+        pay(odoo)
+    assert len(odoo.payments) == 1
+    pay(odoo, paid_before=odoo.payments[0]["amount"])

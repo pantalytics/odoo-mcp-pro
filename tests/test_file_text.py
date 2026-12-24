@@ -1,6 +1,8 @@
 """file_get(as_text=True): the words of a PDF or text file already in Odoo."""
 
 import base64
+import time
+from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock
 
 import pytest
@@ -85,3 +87,25 @@ def test_the_reader_gets_no_environment(monkeypatch):
     monkeypatch.setattr(file_text.subprocess, "run", run)
     assert file_text.text_of(b"%PDF-1.4", "application/pdf") == "x"
     assert run.call_args.kwargs["env"] == {}
+
+
+def test_the_reader_hands_back_no_more_than_is_shown(monkeypatch):
+    pytest.importorskip("pypdf")
+    monkeypatch.setattr(file_text, "MAX_TEXT", 50)
+    assert len(file_text.text_of(pdf("a" * 5000), "application/pdf")) == 51
+
+
+def test_two_readers_at_a_time(monkeypatch):
+    busy, most = [], []
+
+    def reader(*args, **kwargs):
+        busy.append(1)
+        most.append(len(busy))
+        time.sleep(0.02)
+        busy.pop()
+        return Mock(stdout=b'{"text": "x"}')
+
+    monkeypatch.setattr(file_text.subprocess, "run", reader)
+    with ThreadPoolExecutor(8) as pool:
+        list(pool.map(lambda _: file_text.text_of(b"%PDF-1.4", "application/pdf"), range(8)))
+    assert max(most) == 2

@@ -22,7 +22,7 @@ context as an unevaluated string).
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -192,25 +192,26 @@ def _apply_backorder(
     result = connection.call_method(
         "stock.backorder.confirmation", method, ids=[wiz_id], context=ctx
     )
-    result = _answer_sms(connection, result, data.get("send_sms"), ctx)
+    result, texts = _answer_sms(connection, result, data.get("send_sms"), ctx)
     verb = "with a backorder" if data.get("create_backorder") else "without a backorder"
     pickings = list(ctx.get("button_validate_picking_ids") or [])
     message = confirm_state(connection, "stock.picking", pickings, "done", f"Validated {verb}.")
     if data.get("create_backorder"):
         message += backorders_of(connection, pickings)
-    return {"completion_method": method, "result": result, "message": message}
+    return {"completion_method": method, "result": result, "message": message + texts}
 
 
 def _answer_sms(
     connection: OdooConnectionProtocol, result: Any, send_sms: Optional[bool], ctx: Dict[str, Any]
-) -> Any:
-    """Go on past the SMS question Odoo asks before it validates.
+) -> Tuple[Any, str]:
+    """Go on past the SMS question Odoo asks before it validates, and say so when
+    the answer changed the company's setting.
 
     ``stock_sms`` installs itself, so the first delivery of a new company gets
     it after the backorder wizard. Until it is answered nothing is validated.
     """
     if not isinstance(result, dict) or result.get("res_model") != "confirm.stock.sms":
-        return result
+        return result, ""
     if send_sms is None:
         raise ValidationError(
             "Nothing was validated yet: Odoo also asks whether to text customers on delivery. "
@@ -219,12 +220,13 @@ def _answer_sms(
         )
     own = result.get("context")
     method = "send_sms" if send_sms else "dont_send_sms"
-    return connection.call_method(
+    done = connection.call_method(
         "confirm.stock.sms",
         method,
         ids=[result["res_id"]],
         context=own if isinstance(own, dict) else ctx,
     )
+    return done, "" if send_sms else " Texts on delivery are now off for the company."
 
 
 def _apply_sms(
@@ -237,10 +239,10 @@ def _apply_sms(
     ctx = _build_context(action, origin_model, origin_ids)
     ctx.setdefault("button_validate_picking_ids", list(origin_ids))
     send = data["send_sms"]
-    result = _answer_sms(connection, {**action, "context": ctx}, send, ctx)
+    result, texts = _answer_sms(connection, {**action, "context": ctx}, send, ctx)
     message = confirm_state(connection, "stock.picking", list(origin_ids), "done", "Validated.")
     method = "send_sms" if send else "dont_send_sms"
-    return {"completion_method": method, "result": result, "message": message}
+    return {"completion_method": method, "result": result, "message": message + texts}
 
 
 def _apply_register_payment(
@@ -327,7 +329,7 @@ def _refuse_second_credit_note(
     )
     raise ValidationError(
         f"This invoice has a credit note already: {names}. Nothing was created. "
-        f"To create another one, add credit_notes_before: {len(live)}."
+        f"To create another one, confirm with the user and add credit_notes_before: {len(live)}."
     )
 
 
@@ -358,7 +360,8 @@ WIZARD_REGISTRY: Dict[str, WizardHandler] = {
         "confirm.stock.sms",
         SmsDecision,
         _apply_sms,
-        "Odoo asks this once: text customers when their order is delivered?",
+        "Text customers when their order is delivered (paid SMS credits)? "
+        "No switches these texts off for the whole company.",
     ),
     "account.payment.register": WizardHandler(
         "account.payment.register",

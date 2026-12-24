@@ -73,40 +73,34 @@ def _text(value: Any) -> str:
 
 
 def _links_hold(now: Any, asked: Any) -> bool:
+    """False only when a record that had to go is still there. One that was added
+    and is not in the list may be archived, or not this user's to see: Odoo
+    leaves both out when it reads a list."""
     if not isinstance(now, list):
         return True
+    if asked == [] or (asked and not isinstance(asked, (list, tuple))):
+        return True  # [] is no command at all, False empties
+    stays, gone = _expected(asked or [[6, 0, []]])
     ids = set(now)
-    if not asked:
-        return not ids or asked == []  # [] is no command at all, False empties
-    if not isinstance(asked, (list, tuple)):
-        return True
+    return not (gone & ids) and (stays is None or ids <= stays)
+
+
+def _expected(asked: Iterable[Any]) -> tuple[Optional[Set[int]], Set[int]]:
+    """What a list of ids or link commands promises: the only ids that may stay
+    (None: any), and the ids that go."""
+    asked = list(asked)
     if all(isinstance(v, int) and not isinstance(v, bool) for v in asked):
-        return ids == set(asked)
-    linked, gone, replaced = _expected(asked)
-    if replaced is not None:
-        return ids == replaced
-    return linked <= ids and not (gone & ids)
-
-
-def _expected(commands: Iterable[Any]) -> tuple[Set[int], Set[int], Optional[Set[int]]]:
-    """What link commands promise: ids in, ids out, or the whole list. New (0)
-    and changed (1) lines promise nothing that a list of ids can show."""
-    linked: Set[int] = set()
+        return set(asked), set()
+    commands = [c for c in asked if isinstance(c, (list, tuple)) and c]
+    if len(commands) == 1 and commands[0][0] == 6 and len(commands[0]) > 2:
+        return set(commands[0][2] or []), set()
     gone: Set[int] = set()
-    replaced: Optional[Set[int]] = None
     for command in commands:
-        if not isinstance(command, (list, tuple)) or not command:
-            continue
-        code, target = command[0], command[1] if len(command) > 1 else 0
-        if code == 4:
-            linked.add(target)
-            gone.discard(target)
-        elif code in (2, 3):
-            gone.add(target)
-            linked.discard(target)
-        elif code == 6 and len(command) > 2 and isinstance(command[2], (list, tuple)):
-            replaced = set(command[2]) if len(list(commands)) == 1 else None
-    return linked, gone, replaced
+        if len(command) > 1 and command[0] in (2, 3):
+            gone.add(command[1])
+        elif len(command) > 1 and command[0] == 4:
+            gone.discard(command[1])
+    return None, gone
 
 
 def update_sentence(what: str, values: Dict[str, Any], extra: Dict[str, Any]) -> tuple[bool, str]:
