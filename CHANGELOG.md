@@ -11,6 +11,12 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Fixed
+- `method_execute` confirms a completed wizard by reading the records back
+  (#183): it names the validated deliveries and their backorder, the cancelled
+  order, the payment and the new credit note with their state. A wizard that
+  returned without an error but changed nothing is now an error.
+
 ## [4.14.5] - 2026-12-24
 
 ### Changed
