@@ -11,6 +11,12 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.6] - 2026-12-24
+
+### Changed
+
+- skill tools describe reference text; file_upload drops the local-file route; URL-fetching tools say so in their hints.
+
 ## [4.14.5] - 2026-12-24
 
 ### Changed

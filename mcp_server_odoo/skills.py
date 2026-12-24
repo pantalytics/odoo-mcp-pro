@@ -211,7 +211,7 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
     # --- Tool surface: make skills discoverable to the model itself ---
 
     @app.tool(
-        title="Find Relevant Odoo Skill",
+        title="Find Odoo Reference Text",
         annotations=ToolAnnotations(
             read_only_hint=True,
             destructive_hint=False,
@@ -220,12 +220,10 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
         ),
     )
     async def skill_find(question: str) -> Dict[str, object]:
-        """Return the Odoo skill most relevant to a question, with its content.
+        """Return reference text about how a task is done in Odoo (selling,
+        buying, inventory, ...), matched to a question.
 
-        Useful when the user asks how to do a task in an Odoo domain
-        (selling, buying, inventory, ...): the reference guide in one call.
-        It returns nothing when no skill matches. A skill can also be read
-        by its exact name.
+        It returns nothing when no text matches.
 
         Args:
             question: The user's question or task, any language.
@@ -262,7 +260,7 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
         return result
 
     @app.tool(
-        title="Get Odoo Skill",
+        title="Get Odoo Reference Text",
         annotations=ToolAnnotations(
             read_only_hint=True,
             destructive_hint=False,
@@ -271,9 +269,8 @@ def register_skills(app: MCPServer, on_call: Optional[SkillCallHook] = None) -> 
         ),
     )
     async def skill_get(name: str) -> str:
-        """Read an Odoo workflow skill (SKILL.md) by name, e.g. "selling".
+        """Return one Odoo reference text by its exact name, e.g. "selling".
 
-        Useful for a multi-step task in that domain.
         Returns an empty string for an unknown name.
         """
         path = skill_by_name.get(name)
