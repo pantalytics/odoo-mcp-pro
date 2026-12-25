@@ -11,6 +11,7 @@ uses, never with ``eval``. A condition this cannot read is passed on as text.
 from __future__ import annotations
 
 import ast
+import json
 import operator
 import xml.etree.ElementTree as ElementTree
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
@@ -125,23 +126,17 @@ def _walk(
 
 
 def _conditions(node: ElementTree.Element) -> List[Any]:
-    """What hides a node: an expression (17 and up), or before that the domain
-    under ``invisible`` in ``attrs`` and the comma list in ``states``."""
-    found: List[Any] = []
+    """What hides a node: an expression (17 and up). Before that Odoo answers with
+    the domain, or true, under ``invisible`` in ``modifiers``: made of the view's
+    ``attrs``, ``states`` and ``invisible``, which are gone by then."""
     text = node.get("invisible")
-    if text:
-        found.append(text.strip())
-    attrs = node.get("attrs")
-    if attrs:
-        try:
-            domain = ast.literal_eval(attrs.strip()).get("invisible")
-        except (ValueError, SyntaxError, AttributeError):
-            domain = attrs if "invisible" in attrs else None
-        if domain:
-            found.append(domain)
-    states = node.get("states")
-    if states:
-        found.append([("state", "not in", [s.strip() for s in states.split(",")])])
+    found: List[Any] = [text.strip()] if text else []
+    try:
+        old = json.loads(node.get("modifiers") or "{}").get("invisible")
+    except (ValueError, AttributeError):
+        old = None
+    if old:
+        found.append(old if isinstance(old, list) else str(old))
     return found
 
 

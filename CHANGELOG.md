@@ -67,6 +67,9 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
   about too, and an equal instalment on top of one in process is accepted.
 - The last instalment was still paid by that second call when the one before was
   booked at once (seen on Odoo 18).
+- On Odoo 20 a confirmed payment without an amount, on top of one in process, could
+  register a payment of 0.00, each time again. It now asks for the amount.
+- `record_get(buttons=true)` listed the hidden buttons too on Odoo 14 to 16.
 - Up to Odoo 16, cancelling a booked payment or invoice through `method_execute`
   left the two matched: the payment was cancelled and the invoice stayed paid. It
   is refused with the method to call first, `action_draft` or `button_draft`.

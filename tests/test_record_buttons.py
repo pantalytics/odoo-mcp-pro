@@ -24,13 +24,18 @@ FORM_17 = """<form><header>
   <button name="plain" type="object"><span>Plain  text</span></button>
 </form>"""
 
+# Odoo itself turns `attrs`, `states` and `invisible` into this before it answers.
 FORM_16 = """<form><header>
-  <button name="a" type="object" string="A" states="draft,sent"/>
-  <button name="b" type="object" string="B" states="done"/>
+  <button name="a" type="object" string="A"
+     modifiers='{"invisible": [["state", "not in", ["draft", "sent"]]]}'/>
+  <button name="b" type="object" string="B"
+     modifiers='{"invisible": [["state", "not in", ["done"]]]}'/>
   <button name="c" type="object" string="C"
-     attrs="{'invisible': ['|', ('state', '=', 'draft'), ('partner_id', '=', False)]}"/>
+     modifiers='{"invisible": ["|", ["state", "=", "draft"], ["partner_id", "=", false]]}'/>
   <button name="d" type="object" string="D"
-     attrs="{'invisible': [('state', '!=', 'draft')], 'readonly': []}"/>
+     modifiers='{"invisible": [["state", "!=", "draft"]], "readonly": []}'/>
+  <button name="e" type="object" string="E" modifiers='{"invisible": true}'/>
+  <button name="f" type="object" string="F" modifiers='{"readonly": true}'/>
 </header></form>"""
 
 
@@ -63,7 +68,7 @@ def test_only_the_visible_buttons_with_their_methods():
 
 def test_the_conditions_of_odoo_16_and_before():
     buttons = record_buttons(_connection(FORM_16, old=True), "sale.order", 1)
-    assert [b["label"] for b in buttons] == ["A", "D"]
+    assert [b["label"] for b in buttons] == ["A", "D", "F"]
 
 
 def test_the_action_menu_says_how_to_run_a_server_action():
