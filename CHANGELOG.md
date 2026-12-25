@@ -11,6 +11,15 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.14.8] - 2026-12-24
+
+### Security
+- On Odoo 19 and later (JSON/2), the model and method of a call were put in
+  the request path as they came. A method with a path in it could reach
+  another model than the one whose access was checked, still within the rights
+  of the API key's own user (reported by mail, 20-12-2026). Anything but a
+  plain Odoo name is now refused before a request is made.
+
 ## [4.14.7] - 2026-12-24
 
 ### Security
