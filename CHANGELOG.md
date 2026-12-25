@@ -11,6 +11,8 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+## [4.15.0] - 2026-12-25
+
 ### Added
 - `record_get(buttons=true)`: the buttons the form shows on this record now, each
   with the method it calls, and the server actions of the Action menu.
