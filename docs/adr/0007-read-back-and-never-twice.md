@@ -19,7 +19,7 @@ and shows a banner on a duplicate bill. Over the API none of that is seen.
    after. A failed read is said; it never fails a call that has already run.
 2. **The same action twice is recognised from Odoo's own state**, not from
    anything this server remembers (ADR 0001): payments in process, a count that
-   is not set, `duplicated_ref_ids`, existing credit notes.
+   is not set, `duplicated_ref_ids`, existing credit notes, more than one due date.
 3. **A second time that can be meant is confirmed with a number that the action
    itself changes** (`paid_before`, `credit_notes_before`). Repeating the
    confirmed call is refused again, so a retry after a timeout is safe. The number
