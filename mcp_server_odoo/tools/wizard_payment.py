@@ -326,6 +326,14 @@ def _check_overpayment(
     if amount is None or not isinstance(difference, (int, float)):
         return 0.0, currency
     full = _open_amount(wizard)
+    if waiting and full and float(amount) < _CENT:
+        # Odoo 20 takes what is in process off its default, so on a payment plan
+        # or a paid invoice it offers 0.00, and would register that every time.
+        left = money(max(0.0, full - waiting), currency)
+        raise ValidationError(
+            f"{_record_names(connection, model, ids)}: {left} open besides the payments in "
+            "process, and Odoo offers to pay 0.00. Nothing was paid. To pay more, add an amount."
+        )
     if waiting and full:
         # With a payment plan the difference is only about the next instalment.
         difference = full - float(amount)

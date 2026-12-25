@@ -242,3 +242,41 @@ def test_the_last_instalment_is_not_paid_by_the_call_that_paid_the_one_before(in
         pay(odoo)
     assert "Left to pay: INV/1: 0.00 EUR" in pay(odoo, paid_before=100)
     assert len(odoo.payments) == 2
+
+
+class Twenty(Odoo):
+    """Odoo 20 takes payments in process off the amount its wizard offers, and
+    offers 0.00 while the instalment they are for is still open."""
+
+    offered = 300.0
+
+    def read(self, model, ids, fields=None):
+        rows = super().read(model, ids, fields)
+        if model == "account.payment.register":
+            waiting = sum(p["amount"] for p in self.payments)
+            amount = self.wizards[ids[0]].get("amount", max(0.0, self.offered - waiting))
+            rows[0].update(
+                amount=amount,
+                payment_difference=self.offered - amount,
+                source_amount_currency=300.0,
+                source_currency_id=[1, "EUR"],
+            )
+        return rows
+
+
+@pytest.mark.parametrize("offered, left", [(300.0, "0.00"), (100.0, "200.00")])
+def test_no_payment_of_nothing_on_odoo_20(offered, left):
+    odoo = Twenty(waiting="paid")
+    odoo.offered = offered
+    pay(odoo, amount=offered)
+    with pytest.raises(ValidationError, match=f"{left} EUR open.*Nothing was paid"):
+        pay(odoo, paid_before=offered)
+    assert len(odoo.payments) == 1
+
+
+def test_the_rest_without_an_amount_on_odoo_20():
+    odoo = Twenty(waiting="paid")
+    pay(odoo, amount=120)
+    odoo.call_method = Mock(return_value=None)
+    pay(odoo, paid_before=120)
+    odoo.call_method.assert_called_once()
