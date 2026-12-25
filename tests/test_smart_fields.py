@@ -301,3 +301,19 @@ class TestSmartFieldSelection:
         # The exact order depends on the scoring algorithm and essential field processing
         # Just verify the expected fields are present in correct quantity
         assert set(result) == {"active", "name", "display_name", "id", "email", "city", "zip"}
+
+
+def test_an_invoice_shows_the_money_before_technical_fields():
+    """`sequence_prefix` and `picking_policy` stood where the total belongs."""
+    from unittest.mock import Mock
+
+    from mcp_server_odoo.tools import OdooToolHandler
+
+    app = Mock()
+    app.tool = Mock(side_effect=lambda **kw: lambda func: func)
+    noise = {f"sequence_prefix_{i}": {"type": "char", "required": True} for i in range(20)}
+    asked = ("state", "partner_id", "amount_total", "amount_residual", "payment_state")
+    connection = Mock()
+    connection.fields_get.return_value = {**noise, **{f: {"type": "monetary"} for f in asked}}
+    handler = OdooToolHandler(app, connection, Mock(), Mock(max_smart_fields=15))
+    assert handler._get_smart_default_fields("account.move")[:5] == list(asked)

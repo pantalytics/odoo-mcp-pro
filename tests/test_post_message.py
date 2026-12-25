@@ -69,6 +69,7 @@ class TestPostMessageUnit:
         assert result["subtype"] == "Discussions"
         assert result["outlook_pro_message_id"] is None
         assert result["notifications"] == []
+        assert "nobody was notified and no mail was sent" in result["message"]
 
         # call_method signature: (model, method, ids=[record_id], **kwargs)
         positional = mock_connection.call_method.call_args.args

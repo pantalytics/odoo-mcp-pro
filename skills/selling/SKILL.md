@@ -1,7 +1,7 @@
 ---
 name: selling
 description: Work with customers, leads, quotes, sales orders, and customer invoices. Use when the user mentions selling, sales, CRM, pipeline, quotes/offertes, orders, invoicing customers, or chasing payments.
-triggers: [sell, selling, sales, verkoop, quote, offerte, order, invoice, factuur, customer, klant, deal, pipeline, lead, crm]
+triggers: [sell, selling, sales, verkoop, quote, offerte, order, invoice, factuur, customer, klant, deal, pipeline, lead, crm, prijslijst, korting]
 odoo_modules_any: [sale_management, crm, account]
 ---
 
@@ -23,7 +23,7 @@ End-to-end revenue flow: lead → quote → sales order → invoice → payment.
 1. **Qualify lead** → update `stage_id`, set `expected_revenue` + `probability`, assign `user_id`
 2. **Quote from lead** → create `sale.order` with `opportunity_id` link
 3. **Confirm order** → `action_confirm` (state: draft → sale), stock moves created
-4. **Invoice** → `_create_invoices()` on the SO, or via `sale.advance.payment.inv` wizard
+4. **Invoice** → create `sale.advance.payment.inv` with context `active_model: sale.order`, `active_ids: [id]`, then `create_invoices` on it (the order's own method is private)
 5. **Collect** → match `account.payment` to invoice via reconciliation
 
 ## Gotchas

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcp-server-odoo"
-version = "4.14.8"
+version = "4.15.0"
 description = "AI connector for Odoo ERP -- connect Claude, ChatGPT, and other AI tools to Odoo via MCP (Model Context Protocol)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -50,6 +50,8 @@ Issues = "https://github.com/ivnvxd/mcp-server-odoo/issues"
 Changelog = "https://github.com/ivnvxd/mcp-server-odoo/releases"
 
 [project.optional-dependencies]
+# file_get(as_text=True) on a PDF that Odoo did not index itself. BSD-3-Clause.
+pdf = ["pypdf>=6.0"]
 dev = [
     "pytest>=9.1.0",
     "pytest-asyncio>=1.4.0",

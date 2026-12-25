@@ -27,8 +27,15 @@ from ._common import (
 )
 from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
+from .not_saved import update_sentence
 from .write_changes import changes_since, snapshot
-from .write_values import group_by_merged, lang_context, merge_properties, prepare_values
+from .write_values import (
+    count_context,
+    group_by_merged,
+    lang_context,
+    merge_properties,
+    prepare_values,
+)
 
 
 def partly_written(model: str, written: List[int], ids: List[int], exc: Exception):
@@ -172,12 +179,14 @@ class BulkToolsMixin:
                 vals_list = await map_attachment_content(connection, model, vals_list)
                 await refuse_ignored_values(connection, model, vals_list)
                 vals_list = await prepare_values(connection, model, vals_list)
+                context = lang_context(bulk_company_context(vals_list), lang)
+                names = {name for values in vals_list for name in values}
                 created_ids = await run_blocking(
                     connection,
                     connection.create_bulk,
                     model,
                     vals_list,
-                    context=lang_context(bulk_company_context(vals_list), lang),
+                    context=count_context(model, names, context),
                 )
 
                 return {
@@ -252,13 +261,14 @@ class BulkToolsMixin:
                         raise partly_written(model, written, record_ids, e) from e
                     written += ids
                 extra, note = await changes_since(connection, model, record_ids, taken)
+                saved, done = update_sentence(f"{len(record_ids)} {model} record(s)", values, extra)
 
                 return {
-                    "success": True,
+                    "success": saved,
                     "updated_ids": record_ids,
                     "count": len(record_ids),
                     "model": model,
-                    "message": f"Successfully updated {len(record_ids)} {model} record(s).{note}",
+                    "message": done + note,
                     **extra,
                 }
 

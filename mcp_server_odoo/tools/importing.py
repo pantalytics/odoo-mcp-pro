@@ -20,6 +20,8 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .import_ids import imported_sentence, known_ids, refuse_repeated_ids
+from .write_values import count_context
 
 
 class ImportToolsMixin:
@@ -125,6 +127,13 @@ class ImportToolsMixin:
                 # Ensure all values are strings (Odoo load() expects strings)
                 str_data = [[str(v) if v is not None else "" for v in row] for row in data]
 
+                refuse_repeated_ids(fields, str_data)
+                safe_context = count_context(model, fields, safe_context)
+                known = await run_blocking(
+                    connection, known_ids, connection, model, fields, str_data
+                )
+                if (safe_context or {}).get("inventory_mode"):
+                    known = None  # a count lands on the line that is there, or a new one
                 result = await run_blocking(
                     connection, connection.load_records, model, fields, str_data, safe_context
                 )
@@ -151,15 +160,11 @@ class ImportToolsMixin:
                 errors = [_row_message(m) for m in messages if m.get("type") == "error"]
                 warnings = [_row_message(m) for m in messages if m.get("type") == "warning"]
 
-                # Determine created vs updated counts
-                # load() doesn't distinguish, but we can check if 'id' column was provided
-                has_external_ids = "id" in fields
                 success = len(errors) == 0
 
                 # Build summary
                 if success:
-                    action = "imported (created/updated)" if has_external_ids else "created"
-                    message = f"Successfully {action} {len(valid_ids)} {model} record(s)"
+                    message = imported_sentence(model, len(valid_ids), fields, known)
                     if warnings:
                         message += f", with {len(warnings)} warning(s): check `warnings`"
                 elif not valid_ids:

@@ -36,6 +36,8 @@ from ._common import (
 from .input_required import answered_decision, ask_decision, client_can_answer
 from .messaging import _is_response_encoding_error
 from .method_args import _normalize_kwargs, refuse_empty_recordset
+from .method_outcome import after_method, before_method
+from .wizard_route import wizard_route
 from .wizards import WizardHandler, followup_descriptor, get_handler
 
 _ACTION_SHAPE_KEYS = ("view_mode", "views", "target", "res_id", "domain")
@@ -223,10 +225,15 @@ class MethodsToolsMixin:
                     raise ValidationError("Not authenticated with Odoo")
 
                 call_kwargs = _normalize_kwargs(method, kwargs or {})
+
+                def check_and_call():
+                    # In one go: with the lock let go in between, two calls at once
+                    # both pass the check, and the second count empties the stock.
+                    before = before_method(connection, model, method, ids, decision)
+                    return before, connection.call_method(model, method, ids=ids, **call_kwargs)
+
                 try:
-                    value = await run_blocking(
-                        connection, connection.call_method, model, method, ids=ids, **call_kwargs
-                    )
+                    before, value = await run_blocking(connection, check_and_call)
                 except OdooExecutionError as e:
                     # Odoo encodes the return value after the method ran. A
                     # "Connection error" here invites a retry: a second post or
@@ -260,33 +267,17 @@ class MethodsToolsMixin:
                             ids or [],
                             interactive,
                         )
-                    if not _is_wizard(value):
-                        # The method ran; the action is only what Odoo's UI
-                        # would do next (open a URL, reload, show the record).
-                        # Reporting "nothing was changed" here invites a retry
-                        # of something like a module upgrade or a payment.
-                        return {
-                            "success": True,
-                            "model": model,
-                            "method": method,
-                            "result_kind": "action",
-                            "result": value,
-                            "action": value,
-                            "followup": None,
-                            "message": (
-                                f"{model}.{method} completed and returned an Odoo "
-                                f"'{value.get('type') or 'ir.actions.act_window'}' "
-                                f"action (what the Odoo UI would show next). The "
-                                f"method ran; do not call it again."
-                            ),
-                        }
+                after = await run_blocking(
+                    connection, after_method, connection, model, method, ids or [], before
+                )
+                if kind == "action" and _is_wizard(value) and not after.moved:
                     # Known method, but it needs a follow-up wizard we have NOT
                     # validated. We refuse rather than guess: an un-vetted
                     # wizard completion against financial data is exactly where a
-                    # silent wrong result hides. Flag it clearly as unsupported
-                    # so the calling agent stops and surfaces the support CTA
-                    # instead of treating this as done.
-                    res_model = value.get("res_model") or value.get("type")
+                    # silent wrong result hides.
+                    route = await run_blocking(
+                        connection, wizard_route, connection, value, model, ids or []
+                    )
                     return {
                         "success": False,
                         "model": model,
@@ -296,27 +287,37 @@ class MethodsToolsMixin:
                         "action": value,
                         "followup": None,
                         "message": (
-                            f"Not supported yet: {model}.{method} needs a follow-up "
-                            f"step (the Odoo '{res_model}' wizard) that this server "
-                            f"does not support, so nothing was changed. "
-                            f"{_unsupported_cta()}"
+                            f"Not supported yet: {model}.{method} opens the Odoo "
+                            f"'{value.get('res_model')}' wizard, which this server does not "
+                            f"complete, so nothing was changed. {route}{_unsupported_cta()}"
                         ),
                     }
 
-                if kind == "records":
+                if kind == "action":
+                    # The method ran; the action is only what Odoo's UI would do
+                    # next (open a URL, reload, show the record, or ask something
+                    # else afterwards). Reporting "nothing was changed" here
+                    # invites a retry of a module upgrade, a posting or a payment.
+                    summary = (
+                        f"{model}.{method} ran and returned an Odoo "
+                        f"'{value.get('type') or 'ir.actions.act_window'}' action "
+                        f"({value.get('res_model') or value.get('tag') or 'no model'}; what the "
+                        f"Odoo UI would show next). The method ran; do not call it again."
+                    )
+                elif kind == "records":
                     summary = f"{model}.{method} returned {len(value)} record id(s)."
                 else:
-                    summary = f"{model}.{method} completed."
+                    summary = f"{model}.{method} ran without an error."
 
                 return {
-                    "success": True,
+                    "success": not after.failed,
                     "model": model,
                     "method": method,
                     "result_kind": kind,
                     "result": value,
-                    "action": None,
+                    "action": value if kind == "action" else None,
                     "followup": None,
-                    "message": summary,
+                    "message": summary + after.note,
                 }
 
         except ValidationError:
@@ -392,7 +393,7 @@ class MethodsToolsMixin:
             #    account.payment) -> the wizard DID complete; that action is just
             #    Odoo navigating to the result. Report 'completed', not "review
             #    in Odoo" (which wrongly read as not-done for a paid invoice).
-            if _classify_result(comp_result) == "action":
+            if isinstance(comp_result, dict) and _classify_result(comp_result) == "action":
                 next_handler = get_handler(comp_result)
                 if next_handler is not None:
                     # Not asked as a form on purpose: the retry re-runs the
@@ -424,7 +425,12 @@ class MethodsToolsMixin:
                     "followup": None,
                     "message": (
                         f"{model}.{method} -> {completion.get('message')} {via} "
-                        f"Odoo returned a navigation action to the resulting record."
+                        + (
+                            f"Odoo also opened '{comp_result.get('res_model')}', which is not "
+                            "answered."
+                            if _is_wizard(comp_result)
+                            else "Odoo returned a navigation action to the resulting record."
+                        )
                     ),
                 }
             return {

@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from ..error_handling import ValidationError
 from ._common import run_blocking
@@ -156,6 +156,21 @@ def lang_context(context: Optional[Dict[str, Any]], lang: Optional[str]) -> Opti
     if not isinstance(lang, str):
         raise ValidationError("lang must be a language code such as 'de_DE'")
     return {**(context or {}), "lang": lang.strip()}
+
+
+def count_context(
+    model: str, names: Iterable[str], context: Optional[Dict[str, Any]]
+) -> Optional[dict]:
+    """`context` with Odoo's inventory mode on, when a stock count is entered.
+
+    A count is a new `stock.quant` with `inventory_quantity`. Odoo's screen sends
+    `inventory_mode`, and then the count goes on the line the product already has.
+    Without it a second line was made with 0 in stock, so counting 70 where 48 was
+    known gave 118.
+    """
+    if model != "stock.quant" or not any(n.startswith("inventory_quantity") for n in names):
+        return context
+    return {**(context or {}), "inventory_mode": True}
 
 
 def group_by_merged(
