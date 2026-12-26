@@ -27,6 +27,7 @@ import base64
 import re
 import shlex
 from typing import Annotated, Any, Dict, Literal, Optional, Union
+from urllib.parse import urlsplit
 
 from mcp.server.mcpserver import Context
 from mcp.types import CallToolResult, InputRequiredResult, TextContent, ToolAnnotations
@@ -76,13 +77,18 @@ def upload_link(state_id: str, target: Dict[str, Any], file: Dict[str, Any]) -> 
     curl = (
         f"curl -sS --fail -X PUT --data-binary @PATH_TO_FILE {headers} {shlex.quote(target['url'])}"
     )
+    # A sandbox such as a cloud agent's may block hosts it does not know, and an
+    # upload bucket's is another one than this server's.
+    host = urlsplit(target["url"]).hostname
     message = (
         f"Nothing is written yet. Upload the file's bytes ({file['size']} bytes exactly) "
         f"to this link, which works for an hour. Upload it once. Put the file's local "
         f"path, shell-quoted, in place of PATH_TO_FILE:\n{curl}\n"
         f"Then call file_upload again with the same arguments and "
-        f'upload_id="{state_id}". Do not paste the file\'s content anywhere. If you '
-        f"cannot run a command, ask the user for a public URL and use binary_field_set."
+        f'upload_id="{state_id}". Do not paste the file\'s content anywhere. If '
+        f"the network here blocks {host}, the user can add that host to the environment's "
+        f"allowed hosts. If you cannot run a command, ask the user for a public URL and "
+        f"use binary_field_set."
     )
     return CallToolResult(
         content=[TextContent(type="text", text=message)],
