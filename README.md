@@ -151,6 +151,7 @@ odoo-mcp-pro is an Odoo connector that implements [MCP (Model Context Protocol)]
 
 - **Odoo is the boss.** All data, permissions, and business logic live in Odoo. Each user's API key determines what they can see and do -- ACLs and record rules apply as normal.
 - **Stateless proxy.** The MCP server doesn't store or cache your business data. The one exception: a file handed out by `file_get` or `report_get`, or sent for `file_upload`, stays in the server's memory for up to an hour, behind an unguessable link. With an upload bucket configured, uploads go to that bucket instead, straight from the browser, and are deleted once used (a lifecycle rule removes leftovers after a day).
+- **AI in a sandbox with restricted network** (a Claude cloud environment, for example): to upload a file from its disk, allow two hosts there, the MCP server's own and, with an upload bucket, the bucket's. The answer of `file_upload` names the one it needs.
 - **API keys encrypted at rest** using AES-128 (Fernet). Never exposed to the AI, the browser, or logs.
 - **You stay in control.** Revoke your API key in Odoo at any time to instantly cut off access.
 - **Found a vulnerability?** Mail [rutger@pantalytics.com](mailto:rutger@pantalytics.com), see [SECURITY.md](SECURITY.md). Reporters are credited in the changelog.
