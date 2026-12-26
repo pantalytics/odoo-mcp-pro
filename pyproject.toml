@@ -53,7 +53,7 @@ Changelog = "https://github.com/ivnvxd/mcp-server-odoo/releases"
 # file_get(as_text=True) on a PDF that Odoo did not index itself. BSD-3-Clause.
 pdf = ["pypdf>=6.0"]
 dev = [
-    "pytest>=9.1.0",
+    "pytest>=9.2.0",
     "pytest-asyncio>=1.4.0",
     "pytest-cov>=7.1.0",
     "ty>=0.0.90",
