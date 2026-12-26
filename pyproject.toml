@@ -54,7 +54,7 @@ Changelog = "https://github.com/ivnvxd/mcp-server-odoo/releases"
 pdf = ["pypdf>=6.0"]
 dev = [
     "pytest>=9.1.0",
-    "pytest-asyncio>=1.4.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
     "ty>=1.5.0",
     # Upper bound on purpose: ruff 0.16 widens the default rule set and starts
