@@ -46,7 +46,7 @@ Technical architecture of odoo-mcp-pro. For a product overview, see the [README]
 
 ### MCP Server
 
-Built on [FastMCP](https://github.com/modelcontextprotocol/python-sdk). Exposes 6 tools and 4 resources for Odoo data access. Routes each authenticated user to the correct Odoo instance based on their Zitadel organization.
+Built on [FastMCP](https://github.com/modelcontextprotocol/python-sdk). Exposes the MCP tools and resources for Odoo data access (see the tool table in the README). Routes each authenticated user to the correct Odoo instance based on their Zitadel organization.
 
 ### Postgres
 
