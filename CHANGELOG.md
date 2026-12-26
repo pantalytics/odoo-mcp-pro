@@ -85,6 +85,8 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
   of the API key's own user (reported by mail, 20-12-2026). Anything but a
   plain Odoo name is now refused before a request is made.
 
+Reported by [Mohamed Aziz Akrout](https://github.com/0xhackroot).
+
 ## [4.14.7] - 2026-12-24
 
 ### Security
