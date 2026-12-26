@@ -1,7 +1,7 @@
 ---
 name: making
 description: Work with manufacturing orders, bills of materials, work orders, and quality checks. Use when the user mentions manufacturing, production, MRP, BOMs, work orders, maken, or productie.
-triggers: [manufacturing, production, mrp, bom, stuklijst, work order, werkorder, maken, productie, assembly]
+triggers: [manufacturing, production, mrp, bom, stuklijst, work order, werkorder, productie, assembly]
 odoo_modules_any: [mrp, quality]
 ---
 

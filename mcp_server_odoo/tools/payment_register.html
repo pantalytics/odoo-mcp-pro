@@ -29,6 +29,7 @@
   label { display: grid; gap: 4px; font-weight: 600; }
   label small { font-weight: 400; color: var(--muted); }
   label.check { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; }
+  label.check[hidden] { display: none; }
   label.check input { margin-top: 3px; }
   label.check span small { display: block; }
   input { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px;
@@ -103,8 +104,12 @@
   // form the same choice is a tick box, so say that instead; a card with no
   // form under it sends the person back to the assistant.
   var OVERPAY_HINT = /\s*To keep the difference as credit, add overpay: true\.?/;
+  var AGAIN_HINT = /\s*To register another payment on top, confirm with the user and add paid_before: ([\d.]*\d)\.?/;
   function plain(text, inForm) {
     text = String(text || "").replace(/^Error executing tool [\w.]+: /, "");
+    text = text.replace(AGAIN_HINT, inForm
+      ? " To pay again, tick Another payment and register again."
+      : " To pay again, ask the assistant for another payment.");
     return text.replace(OVERPAY_HINT, inForm
       ? " To pay it anyway, tick Keep the extra as credit and register again."
       : " To pay it anyway, ask the assistant to keep the extra as credit.");
@@ -155,6 +160,12 @@
           el("small", { text: "Tick only to pay more than is open. The difference stays on the account as credit." }) ])
       ])
     ]);
+    // Only once Odoo turns out to have a payment already. It carries the total
+    // the person was shown, so the server asks again when that has changed.
+    var paidBefore = null;
+    var again = el("input", { name: "again", type: "checkbox" });
+    var againRow = el("label", { "class": "check", hidden: "" }, [ again, el("span", { text: "Another payment" }) ]);
+    form.appendChild(againRow);
     var problem = el("div", { "class": "card err", hidden: "" });
     form.appendChild(problem);
     // type=button, not submit: a sandbox without allow-forms (the host's
@@ -176,6 +187,7 @@
       if (d) decision.payment_date = d;
       if (c) decision.communication = c;
       if (fd.get("overpay")) decision.overpay = true;
+      if (fd.get("again") && paidBefore !== null) decision.paid_before = paidBefore;
       var args = { model: (toolArgs && toolArgs.model) || r.model, ids: (toolArgs && toolArgs.ids) || [], decision: decision };
       if (toolArgs && toolArgs.connection) args.connection = toolArgs.connection;
       submitting = true; submit.disabled = true; status.textContent = "Registering…";
@@ -184,6 +196,8 @@
       // the box and register again without starting over.
       function refused(text) {
         submitting = false; submit.disabled = false; status.textContent = "";
+        var asked = AGAIN_HINT.exec(text);
+        if (asked) { paidBefore = parseFloat(asked[1]); again.checked = false; againRow.hidden = false; }
         problem.textContent = plain(text, true); problem.hidden = false; requestAnimationFrame(resize);
       }
       request("tools/call", { name: "payment_register", arguments: args }).then(function (res) {

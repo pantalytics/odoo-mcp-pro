@@ -114,6 +114,9 @@ class RecordResult(BaseModel):
         default=None,
         description="Fields left out because the model has no such field, with close real names",
     )
+    buttons: Optional[List[Dict[str, Any]]] = Field(
+        default=None, description="Visible form buttons with their method, when asked for"
+    )
 
 
 # --- List Models ---
@@ -204,6 +207,9 @@ class UpdateResult(BaseModel):
     )
     changes_omitted: Optional[int] = Field(
         default=None, description="How many more changes there were than listed"
+    )
+    not_saved: Optional[List[str]] = Field(
+        default=None, description="Written fields that kept their old value"
     )
 
 
@@ -370,6 +376,9 @@ class BulkUpdateResult(BaseModel):
     changes_omitted: Optional[int] = Field(
         default=None, description="How many more changes there were than listed"
     )
+    not_saved: Optional[List[str]] = Field(
+        default=None, description="Written fields that kept their old value"
+    )
 
 
 class BulkDeleteResult(BaseModel):
@@ -447,6 +456,7 @@ class FileGetResult(BaseModel):
         default=None, description="When download_url stops working (ISO 8601, UTC)"
     )
     odoo_url: str = Field(description="The same file in Odoo, for a signed-in user")
+    text: Optional[str] = Field(default=None, description="The file's text, when asked for")
     message: str = Field(description="What happened, in one sentence")
 
 

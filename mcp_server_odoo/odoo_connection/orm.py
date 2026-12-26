@@ -7,8 +7,7 @@
 """ORM execution methods for OdooConnection.
 
 This module provides OdooConnectionOrmMixin, a plain mixin class that
-implements the ORM wrappers (search, read, create, write, unlink, ...)
-on top of execute_kw. All instance attributes it references are
+implements the ORM wrappers (search, read, create, ...) on top of execute_kw. All instance attributes it references are
 initialized in `core.OdooConnection.__init__`.
 """
 
@@ -34,9 +33,7 @@ class OdooConnectionOrmMixin:
     """Mixin with ORM execution methods."""
 
     def execute(self, model: str, method: str, *args) -> Any:
-        """Execute an operation on an Odoo model.
-
-        This is a simplified interface that calls execute_kw with empty kwargs.
+        """Execute an operation on an Odoo model: execute_kw with empty kwargs.
 
         Args:
             model: The Odoo model name (e.g., 'res.partner')
@@ -63,7 +60,10 @@ class OdooConnectionOrmMixin:
 
         See `OdooConnectionProtocol.call_method` for semantics.
         """
-        args = [list(ids)] if ids is not None else []
+        args: List[Any] = [list(ids)] if ids is not None else []
+        if method == "create" and ids is None and "vals_list" in kwargs:
+            # RPC takes create's values by position only: "tuple index out of range".
+            args = [kwargs.pop("vals_list")]
         return self.execute_kw(model, method, args, kwargs)
 
     def execute_kw(self, model: str, method: str, args: List[Any], kwargs: Dict[str, Any]) -> Any:

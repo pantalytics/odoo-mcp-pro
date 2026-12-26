@@ -150,7 +150,7 @@ async def test_link_commands_and_inverse_fields_are_not_compared():
     assert "changes" not in result
     assert "None of" not in result["message"]
     assert "Not compared: tag_ids, password." in result["message"]
-    assert all("password" not in f and "tag_ids" not in f for f in conn.read_calls)
+    assert all("password" not in f for f in conn.read_calls)
 
 
 @pytest.mark.asyncio

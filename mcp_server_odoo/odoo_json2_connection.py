@@ -11,6 +11,7 @@ Reference: https://www.odoo.com/documentation/19.0/developer/reference/external_
 """
 
 import logging
+import re
 import threading
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
@@ -31,6 +32,21 @@ from .exceptions import (  # noqa: F401
 from .odoo_json2_orm import Json2OrmMixin
 
 logger = logging.getLogger(__name__)
+
+# What Odoo itself accepts as a model and a method name. Both become part of
+# the URL path, where "../", "?", "#" or "%2e" would name another endpoint
+# than the one that was checked.
+_MODEL_NAME = re.compile(r"[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*")
+_METHOD_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+def _require_plain_name(kind: str, value: Any, pattern: "re.Pattern[str]") -> None:
+    """Refuse a model or method name that is more than a name."""
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise OdooExecutionError(
+            f"ValueError: {value!r} is not a valid Odoo {kind} name",
+            error_type="ValueError",
+        )
 
 
 def _reject_non_ascii(label: str, value: Optional[str], hint: str) -> None:
@@ -132,12 +148,15 @@ class OdooJSON2Connection(Json2OrmMixin):
             The parsed JSON response (raw, no envelope)
 
         Raises:
+            OdooExecutionError: If model or method is not a plain name
             OdooConnectionError: If the request fails
         """
         client = self._client
         if not client:
             raise OdooConnectionError("Not connected. Call connect() first.")
 
+        _require_plain_name("model", model, _MODEL_NAME)
+        _require_plain_name("method", method, _METHOD_NAME)
         url = f"{self._json2_url}/{model}/{method}"
 
         # Build request body from kwargs, filtering out None values

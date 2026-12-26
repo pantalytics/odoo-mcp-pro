@@ -28,8 +28,9 @@ from ._common import (
 )
 from .attachment_content import map_attachment_content
 from .field_hints import refuse_ignored_values
+from .not_saved import update_sentence
 from .write_changes import changes_since, snapshot
-from .write_values import lang_context, merge_properties, prepare_values
+from .write_values import count_context, lang_context, merge_properties, prepare_values
 
 
 class CrudToolsMixin:
@@ -157,12 +158,13 @@ class CrudToolsMixin:
                 values = (await prepare_values(connection, model, [values]))[0]
 
                 # Create the record, in the company the values name (companies.py)
+                context = lang_context(company_context(values), lang)
                 record_id = await run_blocking(
                     connection,
                     connection.create,
                     model,
                     values,
-                    context=lang_context(company_context(values), lang),
+                    context=count_context(model, values, context),
                 )
 
                 # Return only essential fields to minimize context usage
@@ -306,11 +308,12 @@ class CrudToolsMixin:
                 ).rstrip("/")
                 record_url = f"{base_url}/web#id={record_id}&model={model}&view_type=form"
 
+                saved, done = update_sentence(f"{model} record with ID {record_id}", values, extra)
                 return {
-                    "success": success,
+                    "success": success and saved,
                     "record": record,
                     "url": record_url,
-                    "message": f"Successfully updated {model} record with ID {record_id}.{note}",
+                    "message": done + note,
                     **extra,
                 }
 

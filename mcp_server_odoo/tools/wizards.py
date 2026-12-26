@@ -22,12 +22,20 @@ context as an unevaluated string).
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..connection_protocol import OdooConnectionProtocol
 from ..error_handling import ValidationError
+from .method_outcome import read_rows
+from .wizard_outcome import (
+    backorders_of,
+    confirm_credit_note,
+    confirm_state,
+    credit_note_ids,
+)
+from .wizard_payment import apply_register_payment
 
 # --- Per-wizard decision schemas (primitive fields only, per the MCP
 #     elicitation spec: no nested objects or arrays of objects). ---
@@ -47,6 +55,24 @@ class BackorderDecision(_Decision):
         description=(
             "Create a backorder for the unshipped quantity? Yes keeps the "
             "remaining items to deliver later; no cancels the backorder."
+        ),
+    )
+    send_sms: Optional[bool] = Field(
+        default=None,
+        description=(
+            "Only when Odoo also asks it: text customers on delivery (paid SMS "
+            "credits)? No switches this off for the company."
+        ),
+    )
+
+
+class SmsDecision(_Decision):
+    """Follow-up for confirm.stock.sms, which Odoo opens once per company on the
+    first delivery to a customer with a phone number."""
+
+    send_sms: bool = Field(
+        description=(
+            "Text customers on delivery (paid SMS credits)? No switches this off for the company."
         ),
     )
 
@@ -73,6 +99,13 @@ class RegisterPaymentDecision(_Decision):
             "Set true only to register more than is still open; the difference stays as credit."
         ),
     )
+    paid_before: Optional[float] = Field(
+        default=None,
+        description=(
+            "Only for another payment on top of earlier ones: the total already "
+            "registered on these invoices."
+        ),
+    )
 
 
 class CancelOrderDecision(_Decision):
@@ -92,6 +125,10 @@ class ReverseMovesDecision(_Decision):
     )
     journal_id: Optional[int] = Field(
         default=None, description="Journal for the credit note. Omit for the move's own journal."
+    )
+    credit_notes_before: Optional[int] = Field(
+        default=None,
+        description="Only for another credit note: how many this invoice already has.",
     )
 
 
@@ -155,8 +192,57 @@ def _apply_backorder(
     result = connection.call_method(
         "stock.backorder.confirmation", method, ids=[wiz_id], context=ctx
     )
+    result, texts = _answer_sms(connection, result, data.get("send_sms"), ctx)
     verb = "with a backorder" if data.get("create_backorder") else "without a backorder"
-    return {"completion_method": method, "result": result, "message": f"Validated {verb}."}
+    pickings = list(ctx.get("button_validate_picking_ids") or [])
+    message = confirm_state(connection, "stock.picking", pickings, "done", f"Validated {verb}.")
+    if data.get("create_backorder"):
+        message += backorders_of(connection, pickings)
+    return {"completion_method": method, "result": result, "message": message + texts}
+
+
+def _answer_sms(
+    connection: OdooConnectionProtocol, result: Any, send_sms: Optional[bool], ctx: Dict[str, Any]
+) -> Tuple[Any, str]:
+    """Go on past the SMS question Odoo asks before it validates, and say so when
+    the answer changed the company's setting.
+
+    ``stock_sms`` installs itself, so the first delivery of a new company gets
+    it after the backorder wizard. Until it is answered nothing is validated.
+    """
+    if not isinstance(result, dict) or result.get("res_model") != "confirm.stock.sms":
+        return result, ""
+    if send_sms is None:
+        raise ValidationError(
+            "Nothing was validated yet: Odoo also asks whether to text customers on delivery. "
+            "Call again with send_sms added to the decision: false switches those texts off "
+            "for the company, true sends them (paid SMS credits)."
+        )
+    own = result.get("context")
+    method = "send_sms" if send_sms else "dont_send_sms"
+    done = connection.call_method(
+        "confirm.stock.sms",
+        method,
+        ids=[result["res_id"]],
+        context=own if isinstance(own, dict) else ctx,
+    )
+    return done, "" if send_sms else " Texts on delivery are now off for the company."
+
+
+def _apply_sms(
+    connection: OdooConnectionProtocol,
+    action: Dict[str, Any],
+    data: Dict[str, Any],
+    origin_model: str,
+    origin_ids: List[int],
+) -> Dict[str, Any]:
+    ctx = _build_context(action, origin_model, origin_ids)
+    ctx.setdefault("button_validate_picking_ids", list(origin_ids))
+    send = data["send_sms"]
+    result, texts = _answer_sms(connection, {**action, "context": ctx}, send, ctx)
+    message = confirm_state(connection, "stock.picking", list(origin_ids), "done", "Validated.")
+    method = "send_sms" if send else "dont_send_sms"
+    return {"completion_method": method, "result": result, "message": message + texts}
 
 
 def _apply_register_payment(
@@ -167,133 +253,7 @@ def _apply_register_payment(
     origin_ids: List[int],
 ) -> Dict[str, Any]:
     ctx = _build_context(action, origin_model, origin_ids)
-    vals = {k: v for k, v in data.items() if v is not None}
-    overpay = vals.pop("overpay", False)
-    amount = vals.get("amount")
-    wiz_id = connection.create("account.payment.register", vals, context=ctx)
-    extra, currency = _check_overpayment(
-        connection, wiz_id, origin_model, origin_ids, amount, overpay
-    )
-    # Pass ctx to the completion call too: action_create_payments reads the
-    # wizard's own fields so it works without it, but a wizard completion can
-    # read env.context (as stock's backorder process() does), so keep the
-    # context consistent across create + complete.
-    result = connection.call_method(
-        "account.payment.register", "action_create_payments", ids=[wiz_id], context=ctx
-    )
-    paid = (
-        "Payment registered."
-        if amount is None
-        else f"Payment of {_money(amount, currency)} registered."
-    )
-    if extra > 0:
-        paid += f" That is {_money(extra, currency)} more than was open; it stays as credit."
-    return {
-        "completion_method": "action_create_payments",
-        "result": result,
-        "message": paid + _left_to_pay(connection, origin_model, origin_ids),
-    }
-
-
-def _money(value: float, currency: str) -> str:
-    return f"{value:,.2f} {currency}" if currency else f"{value:,.2f}"
-
-
-def _check_overpayment(
-    connection: OdooConnectionProtocol,
-    wiz_id: int,
-    model: str,
-    ids: List[int],
-    amount: Optional[float],
-    overpay: bool,
-) -> tuple:
-    """Refuse an amount above what is open, unless asked for.
-
-    Odoo books any amount and keeps the rest as credit, so a misread amount
-    (a decimal separator, a digit too many) moved money and the answer read
-    as a clean full payment. The wizard is asked, not the invoices: its
-    ``payment_difference`` is what is open minus the amount, both in the
-    payment's currency (the journal's), converted at the payment date the
-    way Odoo's own form does it. Adding up ``amount_residual`` compared a
-    payment in one currency with invoices in another.
-
-    Returns ``(extra, currency)``: the amount paid above what was open (0 when
-    not above it, or when the wizard cannot say) and the payment's currency.
-    """
-    if amount is None:
-        return 0.0, ""
-    try:
-        wizard = connection.read(
-            "account.payment.register", [wiz_id], ["payment_difference", "currency_id"]
-        )
-    except Exception:
-        return 0.0, ""
-    if not isinstance(wizard, list) or not wizard or not isinstance(wizard[0], dict):
-        return 0.0, ""
-    currency_field = wizard[0].get("currency_id")
-    currency = (
-        str(currency_field[1])
-        if isinstance(currency_field, (list, tuple)) and len(currency_field) > 1
-        else ""
-    )
-    difference = wizard[0].get("payment_difference")
-    if not isinstance(difference, (int, float)):
-        return 0.0, currency
-    extra = round(-float(difference), 2)
-    if extra <= 0:
-        return 0.0, currency
-    if not overpay:
-        open_amount = round(float(amount) + float(difference), 2)
-        names = _record_names(connection, model, ids)
-        verb = "has" if len(ids) == 1 else "have"
-        raise ValidationError(
-            f"{names} {verb} {_money(open_amount, currency)} open; the amount is "
-            f"{_money(float(amount), currency)}. Nothing was paid. "
-            "To keep the difference as credit, add overpay: true."
-        )
-    return extra, currency
-
-
-def _record_names(connection: OdooConnectionProtocol, model: str, ids: List[int]) -> str:
-    """The invoices' numbers for a refusal, or "These records" when unreadable."""
-    try:
-        rows = connection.read(model, ids, ["display_name"])
-    except Exception:
-        rows = None
-    if isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows):
-        return ", ".join(str(r.get("display_name") or r.get("id")) for r in rows)
-    return "These records"
-
-
-def _left_to_pay(connection: OdooConnectionProtocol, model: str, ids: List[int]) -> str:
-    """What is still open on the paid invoices, so a payment registered twice
-    (a retry, a repeated call) shows as an amount that went down twice.
-    Empty when it cannot be read: the payment itself is already done."""
-    if model != "account.move" or not ids:
-        return ""
-    try:
-        moves = connection.read(model, ids, ["name", "amount_residual", "currency_id"])
-    except Exception:
-        return ""
-    if not isinstance(moves, list):
-        return ""
-    # In the invoice's own currency, which is not the payment's when the
-    # journal is in another one (USD invoice, EUR bank: "900.00 EUR paid,
-    # 500.0 left" read as EUR left).
-    parts = [
-        f"{move.get('name') or move.get('id')}: {_residual(move)}"
-        for move in moves
-        if isinstance(move, dict)
-    ]
-    return f" Left to pay: {', '.join(parts)}." if parts else ""
-
-
-def _residual(move: Dict[str, Any]) -> str:
-    residual = move.get("amount_residual")
-    cur = move.get("currency_id")
-    if isinstance(residual, (int, float)) and isinstance(cur, (list, tuple)) and len(cur) > 1:
-        return _money(float(residual), str(cur[1]))
-    return str(residual)
+    return apply_register_payment(connection, ctx, data, origin_model, origin_ids)
 
 
 def _apply_sale_cancel(
@@ -309,7 +269,9 @@ def _apply_sale_cancel(
     ctx = _build_context(action, origin_model, origin_ids)
     wiz_id = connection.create("sale.order.cancel", {}, context=ctx)
     result = connection.call_method("sale.order.cancel", "action_cancel", ids=[wiz_id], context=ctx)
-    return {"completion_method": "action_cancel", "result": result, "message": "Order cancelled."}
+    orders = list(origin_ids or []) if origin_model == "sale.order" else []
+    message = confirm_state(connection, "sale.order", orders, "cancel", "Order cancelled.")
+    return {"completion_method": "action_cancel", "result": result, "message": message}
 
 
 def _apply_reverse_moves(
@@ -324,6 +286,9 @@ def _apply_reverse_moves(
     # forbids deleting posted accounting entries).
     ctx = _build_context(action, origin_model, origin_ids)
     vals = {k: v for k, v in data.items() if v is not None}
+    _refuse_second_credit_note(
+        connection, origin_model, origin_ids, vals.pop("credit_notes_before", None)
+    )
     # action_reverse returns its context as an unevaluated string, so the
     # wizard's defaults (move_ids, the required journal_id) do not populate from
     # it over RPC. Make the wizard self-contained: target the origin move(s) and
@@ -333,6 +298,8 @@ def _apply_reverse_moves(
         mv = connection.search_read("account.move", [["id", "=", origin_ids[0]]], ["journal_id"])
         if mv and mv[0].get("journal_id"):
             vals["journal_id"] = mv[0]["journal_id"][0]
+    moves = list(origin_ids or []) if origin_model == "account.move" else []
+    before = credit_note_ids(connection, moves)
     wiz_id = connection.create("account.move.reversal", vals, context=ctx)
     result = connection.call_method(
         "account.move.reversal", "reverse_moves", ids=[wiz_id], context=ctx
@@ -340,8 +307,30 @@ def _apply_reverse_moves(
     return {
         "completion_method": "reverse_moves",
         "result": result,
-        "message": "Credit note created.",
+        "message": confirm_credit_note(connection, moves, before),
     }
+
+
+def _refuse_second_credit_note(
+    connection: OdooConnectionProtocol, model: str, ids: List[int], expected: Optional[int]
+) -> None:
+    """The same call twice made two full credit notes. A second one can be
+    meant (two partial credits), so it names how many there are already."""
+    known = credit_note_ids(connection, ids) if model == "account.move" else None
+    if not known:
+        return
+    rows = read_rows(connection, "account.move", known, ["display_name", "state", "amount_total"])
+    live = [r for r in rows if r.get("state") != "cancel"]
+    if not live or expected == len(live):
+        return
+    names = ", ".join(
+        f"{r.get('display_name')} (id {r.get('id')}, {r.get('state')}, {r.get('amount_total')})"
+        for r in live
+    )
+    raise ValidationError(
+        f"This invoice has a credit note already: {names}. Nothing was created. "
+        f"To create another one, confirm with the user and add credit_notes_before: {len(live)}."
+    )
 
 
 class WizardHandler:
@@ -366,6 +355,13 @@ WIZARD_REGISTRY: Dict[str, WizardHandler] = {
         BackorderDecision,
         _apply_backorder,
         "This delivery is not fully done. Create a backorder for the remaining quantity?",
+    ),
+    "confirm.stock.sms": WizardHandler(
+        "confirm.stock.sms",
+        SmsDecision,
+        _apply_sms,
+        "Text customers when their order is delivered (paid SMS credits)? "
+        "No switches these texts off for the whole company.",
     ),
     "account.payment.register": WizardHandler(
         "account.payment.register",

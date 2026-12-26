@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mcp-server-odoo"
-version = "4.14.7"
+version = "4.15.0"
 description = "AI connector for Odoo ERP -- connect Claude, ChatGPT, and other AI tools to Odoo via MCP (Model Context Protocol)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,7 +34,7 @@ dependencies = [
     "httpx>=0.28.1",
     "curl_cffi>=0.15.0",
     "python-dotenv>=1.2.4",
-    "pydantic>=2.14.1",
+    "pydantic>=2.14.4",
     "pydantic-settings>=2.14.1",
     # Large uploads (ADR 0005): SigV4, the bucket client, upload tokens, the
     # upload page's signer, ranged zip reads and the vendored Uppy drop zone.
@@ -50,11 +50,13 @@ Issues = "https://github.com/ivnvxd/mcp-server-odoo/issues"
 Changelog = "https://github.com/ivnvxd/mcp-server-odoo/releases"
 
 [project.optional-dependencies]
+# file_get(as_text=True) on a PDF that Odoo did not index itself. BSD-3-Clause.
+pdf = ["pypdf>=6.0"]
 dev = [
     "pytest>=9.1.0",
-    "pytest-asyncio>=1.4.0",
+    "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
-    "ty>=0.0.90",
+    "ty>=1.5.0",
     # Upper bound on purpose: ruff 0.16 widens the default rule set and starts
     # formatting python blocks inside markdown, so it fails the lint job on files
     # a PR never touched. CI installs whatever this range allows. Raise the bound
@@ -62,7 +64,7 @@ dev = [
     "ruff>=0.17.1,<0.18",
     "requests>=2.34.2",
     # Property tests for the network guards (tests/test_security_properties.py).
-    "hypothesis>=6.100",
+    "hypothesis>=6.168.5",
 ]
 
 [project.scripts]
@@ -129,5 +131,5 @@ quote-style = "double"
 
 [dependency-groups]
 dev = [
-    "ty>=0.0.90",
+    "ty>=1.5.0",
 ]

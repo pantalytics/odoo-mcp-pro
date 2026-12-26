@@ -20,6 +20,6 @@ fix, in the same pull request. The guards on the network boundary
 
 ## Scope
 
-- This repository (the open source server) at the latest release.
+- This repository (the source-available server) at the latest release.
 - The hosted service at mcp.pantalytics.com only with written permission and
   a test workspace we hand you. Ask first.

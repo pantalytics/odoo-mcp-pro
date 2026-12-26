@@ -17,6 +17,7 @@ one, so it goes through the mail template machinery instead.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import mimetypes
@@ -48,6 +49,7 @@ from ._common import (
     run_blocking,
     validate_access,
 )
+from .file_text import MAX_TEXT, indexed_text, text_of
 
 _SIGNATURES = (
     (b"%PDF-", "application/pdf"),
@@ -154,6 +156,34 @@ def _decode(datas: Any) -> bytes:
         raise ValidationError(f"Odoo returned content that is not base64: {e}") from e
 
 
+def _text_answer(
+    data: bytes, name: str, mime_type: str, odoo_url: str, text: str
+) -> CallToolResult:
+    """The text in the answer itself, marked as the file's words: a document
+    from a stranger must not read as a request from the user."""
+    cut = len(text) > MAX_TEXT
+    if text:
+        message = f"Text of {name}, as written in the file" + (
+            f" (the first {MAX_TEXT} characters)." if cut else "."
+        )
+    else:
+        message = f"{name} holds no text, probably a scan. In Odoo: {odoo_url}"
+    result = FileGetResult(
+        name=name,
+        mime_type=mime_type,
+        size_bytes=len(data),
+        sha256=sha256_digest(data),
+        delivered=False,
+        odoo_url=odoo_url,
+        message=message,
+        text=text[:MAX_TEXT],
+    )
+    return CallToolResult(
+        content=[TextContent(type="text", text=f"{message}\n\n{text[:MAX_TEXT]}".strip())],
+        structured_content=result.model_dump(),
+    )
+
+
 class FileToolsMixin:
     """``file_get``. ``downloads`` is set by whoever serves the download route."""
 
@@ -177,6 +207,7 @@ class FileToolsMixin:
             record_id: Optional[int] = None,
             field_name: Optional[str] = None,
             connection: Optional[str] = None,
+            as_text: bool = False,
             ctx: Optional[Context] = None,  # injected by the SDK, never by the model
         ) -> CallToolResult:
             """Deliver a file stored in Odoo to the user: an attachment or a binary field.
@@ -195,13 +226,15 @@ class FileToolsMixin:
 
             Args:
                 connection: Optional id of the Odoo connection to act on (hosted only).
+                as_text: Return the text of a PDF or text file here instead, e.g. to
+                    enter a vendor bill. A scan has no text.
 
             Returns:
                 Name, type, size, and how it was delivered: a download in the chat,
                 a link valid for an hour, or its address in Odoo.
             """
             result = await self._handle_file_get_tool(
-                attachment_id, model, record_id, field_name, connection, ctx
+                attachment_id, model, record_id, field_name, connection, ctx, as_text
             )
             self._track_usage(_current_sub.get(), "file_get")  # type: ignore[attr-defined]
             return result
@@ -214,6 +247,7 @@ class FileToolsMixin:
         field_name: Optional[str],
         connection_selector: Optional[str] = None,
         ctx: Any = None,
+        as_text: bool = False,
     ) -> CallToolResult:
         """Read the file, keep it behind a link and offer it to the client."""
         by_field = any(v is not None for v in (model, record_id, field_name))
@@ -257,6 +291,11 @@ class FileToolsMixin:
                 else:
                     data = await self._read_field_bytes(connection, model, record_id, field_name)
                 mime_type = mime_type or sniff_mime_type(data)
+                if as_text:
+                    text = await run_blocking(connection, indexed_text, connection, attachment_id)
+                    if not text:
+                        text = await asyncio.to_thread(text_of, data, mime_type)
+                    return _text_answer(data, name, mime_type, odoo_url, text)
                 return self._deliver(
                     data, _with_extension(name, mime_type), mime_type, odoo_url, ctx
                 )

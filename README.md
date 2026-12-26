@@ -129,7 +129,7 @@ odoo-mcp-pro is an Odoo connector that implements [MCP (Model Context Protocol)]
 | Tool | What it does |
 |------|-------------|
 | `record_search` | Search any model with domain filters, sorting, pagination |
-| `record_get` | Fetch a specific record by ID with smart field selection |
+| `record_get` | Fetch a specific record by ID with smart field selection, and with `buttons` the actions its form offers now |
 | `record_aggregate` | Grouped totals computed in Odoo (`read_group`): sum, avg, count per product, month, etc. |
 | `record_export` | Compact CSV export of many records (Odoo's Export feature), with relation paths like `order_id/partner_id/city` |
 | `model_list` | Discover available Odoo models |
@@ -141,7 +141,7 @@ odoo-mcp-pro is an Odoo connector that implements [MCP (Model Context Protocol)]
 | `record_import` | Idempotent upsert via external IDs (same as Odoo CSV import) |
 | `file_upload` | Put a file into Odoo (an attachment on a record, or an image/binary field) without the bytes passing through the AI: through a page the user drops it on (works in any chat), the chat's own file transfer, or a file on disk through an upload link. `via` lets the AI or the user pick the way in |
 | `file_batch_list` | With an upload bucket (`ODOO_MCP_UPLOAD_S3_*`): the files the user dropped on the upload page, many at once or a zip (its members read without unpacking it), for `file_upload` / `binary_field_set` to put in Odoo one by one |
-| `file_get` | Hand the user a stored file (an attachment such as an invoice PDF, or an image field) as a download, without the bytes passing through the AI |
+| `file_get` | Hand the user a stored file (an attachment such as an invoice PDF, or an image field) as a download, without the bytes passing through the AI, or give the AI its text (`as_text`) |
 | `report_list` / `report_get` | Odoo's Print menu (gear icon) for a record, and one of its reports as a PDF download: a quotation, invoice or delivery slip, also one never printed before. Nothing is sent or posted |
 | `server_info_get` | Server version, connection status |
 

@@ -423,6 +423,10 @@ class MessagingToolsMixin:
                     summary_bits.append(
                         f"{len(notifications)} notification(s): {send_count} sent, {fail_count} failed"
                     )
+                elif not degraded and not outlook_msg_id and subtype_xmlid != "mail.mt_note":
+                    summary_bits.append(
+                        "nobody was notified and no mail was sent. Add partner_ids to reach someone"
+                    )
                 if outlook_msg_id:
                     summary_bits.append("sent via Microsoft Graph")
                 if body_repaired:

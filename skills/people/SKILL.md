@@ -1,7 +1,7 @@
 ---
 name: people
 description: Manage employees, leave/time off, expenses, and recruitment. Use for HR, employees, medewerkers, verlof, expenses, onkosten, applicants, or onboarding.
-triggers: [people, hr, employee, medewerker, leave, verlof, timeoff, expense, onkosten, recruit, werving, applicant, sollicitant, onboarding]
+triggers: [people, hr, employee, medewerker, leave, verlof, timeoff, expense, onkosten, recruit, werving, applicant, sollicitant, onboarding, bonnetje, receipt, declaratie]
 odoo_modules_any: [hr, hr_holidays, hr_expense, hr_recruitment]
 ---
 

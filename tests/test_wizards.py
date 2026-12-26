@@ -319,7 +319,14 @@ class TestWizardFollowup:
         )
 
         fields = result["followup"]["decision_fields"]
-        assert set(fields) == {"journal_id", "amount", "payment_date", "communication", "overpay"}
+        assert set(fields) == {
+            "journal_id",
+            "amount",
+            "payment_date",
+            "communication",
+            "overpay",
+            "paid_before",
+        }
         assert result["followup"]["wizard"] == "account.payment.register"
 
     @pytest.mark.asyncio

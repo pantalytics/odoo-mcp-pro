@@ -10,12 +10,36 @@ Transport code (HTTP client, _call, error parsing) lives in
 """
 
 import logging
-from typing import Any, Dict, List, Optional, Union
+import re
+from typing import Any, Callable, Dict, List, Optional, Union
 
 from .exceptions import BLOCKED, OdooConnectionError, OdooExecutionError, OdooTimeoutError
 from .performance import select_field_attributes
 
 logger = logging.getLogger(__name__)
+
+
+_MISSING_ARGUMENT = re.compile(r"[Mm]issing a required argument: '(\w+)'")
+
+
+def _call_with_values(
+    call: Callable[..., Any], model: str, method: str, name: str, values: Any, **rest: Any
+) -> Any:
+    """``create`` or ``write``, with the values under the name the model uses.
+
+    JSON/2 passes arguments by name, and a module may call its own
+    differently (``def write(self, values)``). Odoo then answers "Missing a
+    required argument: 'values'". It checks the names before it calls the
+    method, so nothing ran and sending it once more is not a second write.
+    """
+    try:
+        return call(model, method, **{name: values}, **rest)
+    except OdooExecutionError as e:
+        asked = _MISSING_ARGUMENT.search(str(e))
+        if e.status_code != 422 or asked is None or asked[1] in (name, *rest):
+            raise
+        logger.info(f"{model}.{method} names its values '{asked[1]}'")
+        return call(model, method, **{asked[1]: values}, **rest)
 
 
 class Json2OrmMixin:
@@ -159,7 +183,9 @@ class Json2OrmMixin:
             ID of the created record
         """
         # Odoo 19 JSON/2 expects vals_list (list of dicts) for create
-        result = self._call(model, "create", vals_list=[values], context=context)
+        result = _call_with_values(
+            self._call, model, "create", "vals_list", [values], context=context
+        )
         # Invalidate field cache for this model (in case of computed fields)
         self._fields_cache.pop(model, None)
         # create returns a list of IDs; extract the single ID
@@ -183,7 +209,9 @@ class Json2OrmMixin:
         Returns:
             List of IDs of the created records
         """
-        result = self._call(model, "create", vals_list=vals_list, context=context)
+        result = _call_with_values(
+            self._call, model, "create", "vals_list", vals_list, context=context
+        )
         self._fields_cache.pop(model, None)
         if not isinstance(result, list):
             result = [result]
@@ -238,7 +266,9 @@ class Json2OrmMixin:
         Returns:
             True if successful
         """
-        result = self._call(model, "write", ids=ids, vals=values, context=context)
+        result = _call_with_values(
+            self._call, model, "write", "vals", values, ids=ids, context=context
+        )
         logger.info(f"Updated {len(ids)} {model} record(s)")
         return result
 

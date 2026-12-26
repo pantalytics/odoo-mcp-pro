@@ -1,8 +1,8 @@
 ---
 name: support
 description: Handle customer support tickets, SLAs, and field-service interventions. Use for helpdesk, tickets, support, SLAs, or on-site service jobs.
-triggers: [support, helpdesk, ticket, sla, field service, fsm, service, customer issue]
-odoo_modules_any: [helpdesk, industry_fsm]
+triggers: [support, helpdesk, ticket, sla, field service, fsm, service, customer issue, monteur, technician, visit, bezoek, storing]
+odoo_modules_any: [helpdesk, industry_fsm, helpdesk_mgmt, fieldservice]
 ---
 
 # Support
@@ -17,6 +17,10 @@ Inbound customer issues and scheduled on-site work.
 - `helpdesk.sla` — SLA policy (priority + tag → target time)
 - `project.task` (with `is_fsm = True`) — field service task/visit
 - `mail.template` — canned responses
+
+On Odoo Community the open apps have their own models: `helpdesk.ticket` with
+`helpdesk.ticket.team` and `helpdesk.ticket.stage`, and `fsm.order` (visit), `fsm.location`,
+`fsm.person` for field service. No SLA model.
 
 ## Typical workflows
 

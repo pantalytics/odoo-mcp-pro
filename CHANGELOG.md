@@ -15,6 +15,82 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 - A test fails when an outbound HTTP call in the package can follow a
   redirect without a check (#160).
 
+## [4.15.0] - 2026-12-25
+
+### Added
+- `record_get(buttons=true)`: the buttons the form shows on this record now, each
+  with the method it calls, and the server actions of the Action menu.
+- `file_get(as_text=true)`: the text of a PDF or text file in Odoo, for example a
+  vendor bill that came in by mail. From Odoo's own index, or with the optional
+  extra `odoo-mcp-pro[pdf]` (pypdf).
+- The delivery wizards take `send_sms`: on the first delivery Odoo also asks
+  whether to text customers, and until that was answered nothing was validated.
+
+### Changed
+- `method_execute` says what the records show instead of "completed": the state
+  before and after, or that nothing changed. After `action_post` it names the
+  number, total, tax, lines without a tax, possible duplicates and, in another
+  currency, the booked amount and a missing exchange rate.
+- A wizard this server does not complete names the calls that finish it.
+- `record_import` counts created and updated apart.
+- `record_get` without `fields` puts state, partner, amounts and due dates first.
+- `message_post` says so when nobody was notified.
+- `payment_register`: the form shows "Another payment" when a payment is
+  registered already.
+- Skills: more Dutch questions find their text; `selling` names the invoice wizard
+  instead of a private method; `support` names the models of the open apps.
+
+### Fixed
+- An invoice was paid twice by the same call: from Odoo 18 a payment waiting for
+  the bank leaves the open amount as it was. Such a payment, or one of the same
+  amount and day, is now named and refused; `paid_before` in the decision
+  registers another one. "Left to pay" takes payments in process off.
+- Applying a stock count twice set the stock to 0. The second time is refused.
+- A stock count entered as a new record was added to the stock instead of
+  replacing it: 70 counted where 48 was known gave 118. `record_create`,
+  `records_create` and `record_import` now use Odoo's inventory mode, which puts
+  the count on the line the product already has.
+- A vendor bill Odoo sees as a duplicate of a posted one is not posted without
+  `post_duplicate` in the decision. A second credit note needs
+  `credit_notes_before`.
+- `record_import` refuses rows that share an external id: the later row
+  overwrote the earlier one.
+- `record_update` and `records_update` said "Successfully updated" when Odoo kept
+  the old value (#153). They now name the fields under `not_saved`.
+- `create` and `write` on a model that names its argument differently failed over
+  JSON/2 with "Missing a required argument: 'values'".
+- `method_execute` with `create` and `vals_list`, as the skills write it, failed on
+  Odoo 14 to 18 with "tuple index out of range".
+- `action_post` on a vendor's third bill said "nothing was changed" while the bill
+  was posted: Odoo opens a dialog afterwards.
+- `method_execute` confirms a completed wizard by reading the records back
+  (#183): it names the validated deliveries and their backorder, the cancelled
+  order, the payment and the new credit note with their state. A wizard that
+  returned without an error but changed nothing is now an error.
+- Two calls at the same moment that apply one stock count: the second is refused.
+- `payment_register` without an amount, called twice on an invoice with a payment
+  plan, also paid the next instalment. A payment set to paid by hand is asked
+  about too, and an equal instalment on top of one in process is accepted.
+- The last instalment was still paid by that second call when the one before was
+  booked at once (seen on Odoo 18).
+- On Odoo 20 a confirmed payment without an amount, on top of one in process, could
+  register a payment of 0.00, each time again. It now asks for the amount.
+- `record_get(buttons=true)` listed the hidden buttons too on Odoo 14 to 16.
+- Up to Odoo 16, cancelling a booked payment or invoice through `method_execute`
+  left the two matched: the payment was cancelled and the invoice stayed paid. It
+  is refused with the method to call first, `action_draft` or `button_draft`.
+
+## [4.14.8] - 2026-12-24
+
+### Security
+- On Odoo 19 and later (JSON/2), the model and method of a call were put in
+  the request path as they came. A method with a path in it could reach
+  another model than the one whose access was checked, still within the rights
+  of the API key's own user (reported by mail, 20-12-2026). Anything but a
+  plain Odoo name is now refused before a request is made.
+
+Reported by [Mohamed Aziz Akrout](https://github.com/0xhackroot).
+
 ## [4.14.7] - 2026-12-24
 
 ### Security
