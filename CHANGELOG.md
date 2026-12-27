@@ -11,6 +11,10 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Security
+- A test fails when an outbound HTTP call in the package can follow a
+  redirect without a check (#160).
+
 ## [4.15.0] - 2026-12-25
 
 ### Added
