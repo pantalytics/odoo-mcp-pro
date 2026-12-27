@@ -1,6 +1,6 @@
 # Setup Guide -- odoo-mcp-pro
 
-This guide covers the open-core package: single-tenant, API-key-based, self-hosted use. The **multi-tenant, OAuth, admin UI version is hosted**, and not self-deployable from this repo -- see [pantalytics.com](https://pantalytics.com/en/apps/odoo-mcp-server).
+This guide covers the open-core package: single-tenant, API-key-based, self-hosted use. The **multi-tenant, OAuth, admin UI version is hosted**, and not self-deployable from this repo -- see [pantalytics.com](https://www.pantalytics.com/apps/odoo-mcp-server).
 
 ## Choose your path
 
@@ -20,7 +20,7 @@ This guide covers the open-core package: single-tenant, API-key-based, self-host
 - **Always up to date.** Security patches, Odoo-version compatibility, and new MCP features ship automatically.
 - **Safer by default.** Encrypted API keys (AES-128), managed OAuth 2.1, continuous monitoring, European infrastructure.
 
-1. Sign up at **[pantalytics.com/en/apps/odoo-mcp-server](https://pantalytics.com/en/apps/odoo-mcp-server)**
+1. Sign up at **[pantalytics.com/apps/odoo-mcp-server](https://www.pantalytics.com/apps/odoo-mcp-server)**
 2. Log in and enter your **Odoo URL** + **API key** ([how to generate one](#generating-an-odoo-api-key))
 3. Connect your AI tool to `https://mcp.pantalytics.com/mcp/`
 4. Start asking questions
@@ -101,7 +101,7 @@ ODOO_URL=https://your-odoo.com ODOO_API_KEY=your_api_key \
 
 **HTTP mode has no built-in authentication.** `ODOO_MCP_ALLOWED_HOSTS` lists the names the server answers to; it stops a web page from reaching the server through your browser, not a person on your network. The whole server uses one Odoo API key -- anyone who reaches the endpoint gets the same access. Restrict access at the network level (firewall, VPN, reverse proxy with auth), or don't expose it publicly.
 
-**Want per-user OAuth, a web admin UI, encrypted API-key storage, and multi-tenant support?** Those features live in the closed-source admin package that powers the [hosted version](https://pantalytics.com/en/apps/odoo-mcp-server) -- you can't deploy them yourself from this repo. **[Sign up at pantalytics.com →](https://pantalytics.com/en/apps/odoo-mcp-server)**
+**Want per-user OAuth, a web admin UI, encrypted API-key storage, and multi-tenant support?** Those features live in the closed-source admin package that powers the [hosted version](https://www.pantalytics.com/apps/odoo-mcp-server) -- you can't deploy them yourself from this repo. **[Sign up at pantalytics.com →](https://www.pantalytics.com/apps/odoo-mcp-server)**
 
 ---
 
@@ -174,7 +174,7 @@ Odoo.sh SaaS versions use strings like `saas~19`. This is handled automatically 
 
 ### I need multi-user auth / OAuth / an admin UI
 
-That's not part of this open-core package. The [hosted version](https://pantalytics.com/en/apps/odoo-mcp-server) includes all of that, runs in 5 minutes, and auto-updates. **[Start at pantalytics.com →](https://pantalytics.com/en/apps/odoo-mcp-server)**
+That's not part of this open-core package. The [hosted version](https://www.pantalytics.com/apps/odoo-mcp-server) includes all of that, runs in 5 minutes, and auto-updates. **[Start at pantalytics.com →](https://www.pantalytics.com/apps/odoo-mcp-server)**
 
 ---
 
