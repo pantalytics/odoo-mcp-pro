@@ -368,6 +368,8 @@ def test_the_curl_for_a_bucket_sends_the_signed_acl():
     state, targets = store.ask("alice", "c", [_file()])
     link = upload_link(state, targets[0], _file()).structured_content
     assert link["upload_headers"] == targets[0]["headers"]
+    # Not this server's host: a sandbox may allow that one and block the bucket.
+    assert f"blocks {urlsplit(targets[0]['url']).hostname}," in link["message"]
     args = shlex.split(link["curl"])
     sent = dict(args[i + 1].split(": ", 1) for i, a in enumerate(args) if a == "-H")
     assert sent == {"Content-Type": "application/pdf", "x-amz-acl": "private"}

@@ -11,6 +11,10 @@ management UI, admin dashboard, deploy infrastructure) live in the proprietary
 
 ## [Unreleased]
 
+### Changed
+- `file_upload`'s upload link names the host to allow when the AI runs in a
+  sandbox that blocks it (a cloud environment with restricted network).
+
 ## [4.15.0] - 2026-12-25
 
 ### Added

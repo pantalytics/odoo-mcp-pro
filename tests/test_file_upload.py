@@ -288,6 +288,7 @@ async def test_a_client_without_the_extension_gets_a_link_and_an_upload_id():
     assert link["status"] == "upload_needed"
     assert link["upload_url"] in link["curl"] and "-X PUT" in link["curl"]
     assert link["upload_id"] in asked.content[0].text
+    assert "blocks mcp.example.com," in link["message"]
     conn.create.assert_not_called()
 
     assert _put_link(handler, link["upload_url"]).status_code == 204
